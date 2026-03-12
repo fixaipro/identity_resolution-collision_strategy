@@ -3,2276 +3,1549 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Identity Resolution & Collision Strategy</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet">
+<title>Identity Resolution Strategy · BCG Advisory</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #050a12;
-    --bg2: #080f1c;
-    --surface: #0d1826;
-    --surface2: #112035;
-    --border: rgba(0,200,255,0.12);
-    --border-hot: rgba(0,200,255,0.35);
-    --cyan: #00c8ff;
-    --cyan-dim: rgba(0,200,255,0.6);
-    --amber: #f5a623;
-    --amber-dim: rgba(245,166,35,0.6);
-    --green: #00e5a0;
-    --red: #ff4560;
-    --purple: #a855f7;
-    --text: #e8f4f8;
-    --text-muted: #7a9ab0;
-    --text-dim: #3a5a70;
-    --mono: 'DM Mono', monospace;
-    --display: 'Syne', sans-serif;
-    --serif: 'Fraunces', serif;
-    --glow-cyan: 0 0 20px rgba(0,200,255,0.3), 0 0 60px rgba(0,200,255,0.1);
-    --glow-amber: 0 0 20px rgba(245,166,35,0.3);
-  }
+:root {
+  --navy:      #081525;
+  --navy2:     #0C1E35;
+  --navy3:     #112645;
+  --navy4:     #163055;
+  --green:     #00A651;
+  --green-light:#5AC878;
+  --green-dark: #006B34;
+  --green-dim:  rgba(0,166,81,0.18);
+  --green-glow: 0 0 24px rgba(0,166,81,0.35);
+  --gold:       #C8A84B;
+  --red:        #D94F3D;
+  --amber:      #E8943A;
+  --blue-acc:   #4A9EDB;
+  --border:     rgba(0,166,81,0.15);
+  --border-h:   rgba(0,166,81,0.4);
+  --text:       #EDF2F7;
+  --text-muted: #7A9BB8;
+  --text-dim:   #3A5A7A;
+  --mono:       'IBM Plex Mono', monospace;
+  --sans:       'IBM Plex Sans', sans-serif;
+  --serif:      'Playfair Display', serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--navy);
+  color:var(--text);
+  font-family:var(--sans);
+  overflow-x:hidden;
+  cursor:none;
+}
 
-  * { margin:0; padding:0; box-sizing:border-box; }
+/* ── CURSOR ── */
+#cur{position:fixed;width:10px;height:10px;background:var(--green);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);box-shadow:var(--green-glow);transition:width .15s,height .15s;}
+#cur-r{position:fixed;width:32px;height:32px;border:1px solid rgba(0,166,81,.5);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:width .3s,height .3s,border-color .3s;}
 
-  html { scroll-behavior: smooth; }
+/* ── CANVAS ── */
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.25;}
 
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--mono);
-    overflow-x: hidden;
-    cursor: none;
-  }
+/* ── NAV ── */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:200;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:1.1rem 3.5rem;
+  background:rgba(8,21,37,.94);
+  backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.nav-brand{display:flex;align-items:center;gap:1rem;}
+.nav-logo-mark{
+  width:36px;height:36px;background:var(--green);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--serif);font-size:1rem;font-weight:700;color:#fff;
+}
+.nav-title{font-family:var(--serif);font-size:.9rem;font-weight:600;color:var(--text);letter-spacing:.02em;}
+.nav-sub{font-size:.6rem;color:var(--text-muted);letter-spacing:.12em;text-transform:uppercase;}
+nav ul{display:flex;gap:2.5rem;list-style:none;}
+.nav-link{
+  background:none;border:none;cursor:none;
+  color:var(--text-muted);text-decoration:none;font-size:.7rem;
+  letter-spacing:.12em;text-transform:uppercase;font-weight:500;
+  font-family:var(--sans);
+  transition:color .25s;position:relative;padding:0;
+}
+.nav-link::after{
+  content:'';position:absolute;bottom:-5px;left:0;right:0;height:1px;
+  background:var(--green);transform:scaleX(0);transform-origin:left;transition:transform .25s;
+}
+.nav-link:hover{color:var(--green);}
+.nav-link:hover::after{transform:scaleX(1);}
+.nav-tag{
+  font-size:.6rem;color:var(--green);
+  padding:.3rem .9rem;border:1px solid rgba(0,166,81,.35);
+  letter-spacing:.1em;text-transform:uppercase;font-family:var(--mono);
+}
 
-  /* CUSTOM CURSOR */
-  .cursor {
-    position: fixed;
-    width: 12px; height: 12px;
-    background: var(--cyan);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9999;
-    transform: translate(-50%,-50%);
-    transition: transform 0.1s, width 0.2s, height 0.2s;
-    box-shadow: var(--glow-cyan);
-  }
-  .cursor-ring {
-    position: fixed;
-    width: 36px; height: 36px;
-    border: 1px solid rgba(0,200,255,0.5);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9998;
-    transform: translate(-50%,-50%);
-    transition: transform 0.15s ease, width 0.3s, height 0.3s, border-color 0.3s;
-  }
+/* ── HERO ── */
+.hero{
+  position:relative;min-height:100vh;z-index:1;
+  display:grid;grid-template-columns:1fr 1fr;
+  align-items:center;padding:0 3.5rem;gap:4rem;
+  overflow:hidden;
+}
+.hero::before{
+  content:'';position:absolute;top:0;right:0;
+  width:55%;height:100%;
+  background:linear-gradient(135deg, rgba(0,106,51,.08) 0%, transparent 60%);
+  border-left:1px solid var(--border);
+}
+.hero-left{padding-top:7rem;padding-bottom:4rem;}
+.hero-eyebrow{
+  display:flex;align-items:center;gap:.75rem;
+  font-size:.62rem;letter-spacing:.25em;text-transform:uppercase;
+  color:var(--green);margin-bottom:2rem;
+  opacity:0;animation:fadeUp .7s .3s ease forwards;
+}
+.hero-eyebrow-line{width:32px;height:1px;background:var(--green);}
+.hero h1{
+  font-family:var(--serif);
+  font-size:clamp(2.6rem,4.5vw,4.5rem);
+  line-height:1.05;margin-bottom:1.8rem;
+  opacity:0;animation:fadeUp .7s .5s ease forwards;
+}
+.hero h1 span{display:block;}
+.h1-a{color:var(--text);font-weight:700;}
+.h1-b{color:var(--green);font-style:italic;font-weight:400;}
+.h1-c{color:var(--text);font-weight:700;}
+.hero-desc{
+  font-size:.82rem;line-height:1.85;color:var(--text-muted);
+  max-width:480px;margin-bottom:2.5rem;font-weight:300;
+  opacity:0;animation:fadeUp .7s .7s ease forwards;
+}
+.hero-kpis{
+  display:flex;gap:2.5rem;
+  opacity:0;animation:fadeUp .7s .9s ease forwards;
+}
+.kpi{border-left:2px solid var(--green);padding-left:1rem;}
+.kpi-val{font-family:var(--serif);font-size:2.2rem;color:var(--green);display:block;line-height:1;}
+.kpi-lbl{font-size:.58rem;text-transform:uppercase;letter-spacing:.12em;color:var(--text-dim);margin-top:.3rem;}
+.hero-right{
+  display:flex;justify-content:center;align-items:center;
+  opacity:0;animation:fadeIn 1.2s 1.1s ease forwards;
+}
+#hero-diagram{width:100%;max-width:480px;height:380px;}
 
-  /* CANVAS */
-  #hero-canvas {
-    position: fixed;
-    top:0; left:0;
-    width:100%; height:100%;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.4;
-  }
+/* ── SCROLL HINT ── */
+.scroll-hint{
+  position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:.5rem;
+  opacity:0;animation:fadeIn 1s 1.6s ease forwards;z-index:2;
+}
+.scroll-hint span{font-size:.58rem;letter-spacing:.2em;color:var(--text-dim);text-transform:uppercase;}
+.scroll-line{width:1px;height:36px;background:linear-gradient(var(--green),transparent);animation:scrollAnim 2s ease infinite;}
+@keyframes scrollAnim{0%,100%{opacity:.3;}50%{opacity:1;}}
 
-  /* NAV */
-  nav {
-    position: fixed;
-    top:0; left:0; right:0;
-    z-index: 100;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.2rem 3rem;
-    background: linear-gradient(180deg, rgba(5,10,18,0.95) 0%, transparent 100%);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-  }
-  .nav-logo {
-    font-family: var(--display);
-    font-weight: 800;
-    font-size: 0.85rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    text-shadow: var(--glow-cyan);
-  }
-  .nav-logo span { color: var(--text-muted); }
-  nav ul {
-    display: flex;
-    gap: 2.5rem;
-    list-style: none;
-  }
-  nav ul a {
-    color: var(--text-muted);
-    text-decoration: none;
-    font-size: 0.72rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    transition: color 0.3s;
-    position: relative;
-  }
-  nav ul a::after {
-    content: '';
-    position: absolute;
-    bottom: -4px; left:0; right:0; height:1px;
-    background: var(--cyan);
-    transform: scaleX(0);
-    transition: transform 0.3s;
-  }
-  nav ul a:hover { color: var(--cyan); }
-  nav ul a:hover::after { transform: scaleX(1); }
-  .nav-badge {
-    font-size: 0.65rem;
-    color: var(--text-dim);
-    letter-spacing: 0.1em;
-    padding: 0.3rem 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 2px;
-  }
+/* ── DIVIDER ── */
+.div-line{height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);position:relative;z-index:1;}
 
-  /* HERO */
-  .hero {
-    position: relative;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    padding: 0 3rem;
-    z-index: 1;
-    overflow: hidden;
-  }
-  .hero-content {
-    max-width: 700px;
-    padding-top: 6rem;
-  }
-  .hero-eyebrow {
-    font-size: 0.7rem;
-    letter-spacing: 0.3em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    margin-bottom: 1.5rem;
-    opacity: 0;
-    animation: fadeUp 0.8s ease 0.3s forwards;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-  }
-  .hero-eyebrow::before {
-    content: '';
-    width: 40px; height: 1px;
-    background: var(--cyan);
-  }
-  .hero h1 {
-    font-family: var(--display);
-    font-size: clamp(2.8rem, 5vw, 5rem);
-    font-weight: 800;
-    line-height: 1.05;
-    margin-bottom: 1.5rem;
-    opacity: 0;
-    animation: fadeUp 0.8s ease 0.5s forwards;
-  }
-  .hero h1 .line1 { display: block; color: var(--text); }
-  .hero h1 .line2 {
-    display: block;
-    font-family: var(--serif);
-    font-style: italic;
-    font-weight: 300;
-    color: var(--cyan);
-    text-shadow: var(--glow-cyan);
-  }
-  .hero h1 .line3 { display: block; color: var(--amber); }
-  .hero-desc {
-    font-size: 0.85rem;
-    line-height: 1.8;
-    color: var(--text-muted);
-    margin-bottom: 2.5rem;
-    max-width: 540px;
-    opacity: 0;
-    animation: fadeUp 0.8s ease 0.7s forwards;
-  }
-  .hero-stats {
-    display: flex;
-    gap: 2rem;
-    opacity: 0;
-    animation: fadeUp 0.8s ease 0.9s forwards;
-  }
-  .stat {
-    border-left: 2px solid var(--cyan);
-    padding-left: 1rem;
-  }
-  .stat-val {
-    font-family: var(--display);
-    font-size: 1.8rem;
-    font-weight: 700;
-    color: var(--cyan);
-    display: block;
-  }
-  .stat-label {
-    font-size: 0.65rem;
-    letter-spacing: 0.1em;
-    color: var(--text-dim);
-    text-transform: uppercase;
-  }
-  .hero-visual {
-    position: absolute;
-    right: 0; top: 50%;
-    transform: translateY(-50%);
-    width: 50%;
-    height: 80vh;
-    opacity: 0;
-    animation: fadeIn 1.5s ease 1s forwards;
-  }
-  .scroll-hint {
-    position: absolute;
-    bottom: 2rem;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    opacity: 0;
-    animation: fadeIn 1s ease 1.5s forwards;
-  }
-  .scroll-hint span {
-    font-size: 0.6rem;
-    letter-spacing: 0.2em;
-    color: var(--text-dim);
-    text-transform: uppercase;
-  }
-  .scroll-line {
-    width: 1px;
-    height: 40px;
-    background: linear-gradient(180deg, var(--cyan), transparent);
-    animation: scrollPulse 2s ease infinite;
-  }
-  @keyframes scrollPulse {
-    0%,100% { opacity:0.3; transform: scaleY(1); }
-    50% { opacity:1; transform: scaleY(1.2); }
-  }
+/* ── SECTION SHELL ── */
+section{position:relative;z-index:1;padding:6rem 3.5rem;}
+section.alt{background:var(--navy2);}
 
-  /* SECTIONS */
-  section {
-    position: relative;
-    z-index: 1;
-    padding: 6rem 3rem;
-  }
-  .section-header {
-    display: flex;
-    align-items: flex-start;
-    gap: 2rem;
-    margin-bottom: 4rem;
-  }
-  .section-num {
-    font-family: var(--display);
-    font-size: 5rem;
-    font-weight: 800;
-    color: var(--border);
-    line-height: 1;
-    flex-shrink: 0;
-  }
-  .section-title-block {}
-  .section-label {
-    font-size: 0.65rem;
-    letter-spacing: 0.25em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    margin-bottom: 0.5rem;
-  }
-  .section-title {
-    font-family: var(--display);
-    font-size: clamp(1.8rem, 3vw, 2.8rem);
-    font-weight: 700;
-    line-height: 1.1;
-    color: var(--text);
-  }
-  .section-title em {
-    font-family: var(--serif);
-    font-style: italic;
-    color: var(--cyan);
-  }
+.sec-hd{display:flex;align-items:flex-start;gap:2rem;margin-bottom:4rem;}
+.sec-n{
+  font-family:var(--serif);font-size:5rem;font-weight:700;
+  color:rgba(0,166,81,.1);line-height:1;flex-shrink:0;
+  text-shadow:0 0 40px rgba(0,166,81,.15);
+}
+.sec-tb{}
+.sec-eyebrow{font-size:.6rem;letter-spacing:.22em;text-transform:uppercase;color:var(--green);margin-bottom:.5rem;font-family:var(--mono);}
+.sec-title{font-family:var(--serif);font-size:clamp(1.6rem,2.8vw,2.6rem);font-weight:700;line-height:1.1;color:var(--text);}
+.sec-title em{font-style:italic;color:var(--green);font-weight:400;}
 
-  /* PRIORITY TIERS */
-  .priority-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.5px;
-    background: var(--border);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .priority-card {
-    background: var(--surface);
-    padding: 2.5rem 2rem;
-    position: relative;
-    overflow: hidden;
-    transition: background 0.4s;
-  }
-  .priority-card::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 3px;
-  }
-  .priority-card.p1::before { background: linear-gradient(90deg, var(--cyan), var(--green)); }
-  .priority-card.p2::before { background: linear-gradient(90deg, var(--amber), #ff6b35); }
-  .priority-card.p3::before { background: linear-gradient(90deg, var(--purple), #ec4899); }
-  .priority-card:hover { background: var(--surface2); }
-  .priority-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-  }
-  .priority-badge .p-num {
-    font-family: var(--display);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.15em;
-    padding: 0.2rem 0.6rem;
-    border-radius: 2px;
-  }
-  .p1 .p-num { background: rgba(0,200,255,0.15); color: var(--cyan); border: 1px solid rgba(0,200,255,0.3); }
-  .p2 .p-num { background: rgba(245,166,35,0.15); color: var(--amber); border: 1px solid rgba(245,166,35,0.3); }
-  .p3 .p-num { background: rgba(168,85,247,0.15); color: var(--purple); border: 1px solid rgba(168,85,247,0.3); }
-  .priority-badge .p-label {
-    font-size: 0.65rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-  }
-  .priority-title {
-    font-family: var(--display);
-    font-size: 1.1rem;
-    font-weight: 700;
-    margin-bottom: 1.5rem;
-    color: var(--text);
-  }
-  .signal-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-  .signal-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    background: rgba(0,200,255,0.03);
-    border: 1px solid rgba(0,200,255,0.08);
-    border-radius: 2px;
-    transition: border-color 0.3s, background 0.3s;
-    cursor: default;
-  }
-  .signal-item:hover {
-    border-color: rgba(0,200,255,0.2);
-    background: rgba(0,200,255,0.06);
-  }
-  .p2 .signal-item { border-color: rgba(245,166,35,0.08); background: rgba(245,166,35,0.03); }
-  .p2 .signal-item:hover { border-color: rgba(245,166,35,0.2); background: rgba(245,166,35,0.06); }
-  .p3 .signal-item { border-color: rgba(168,85,247,0.08); background: rgba(168,85,247,0.03); }
-  .p3 .signal-item:hover { border-color: rgba(168,85,247,0.2); background: rgba(168,85,247,0.06); }
-  .signal-icon {
-    width: 28px; height: 28px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    flex-shrink: 0;
-  }
-  .p1 .signal-icon { background: rgba(0,200,255,0.1); color: var(--cyan); }
-  .p2 .signal-icon { background: rgba(245,166,35,0.1); color: var(--amber); }
-  .p3 .signal-icon { background: rgba(168,85,247,0.1); color: var(--purple); }
-  .signal-info {}
-  .signal-name {
-    font-size: 0.78rem;
-    font-weight: 400;
-    color: var(--text);
-    display: block;
-  }
-  .signal-detail {
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    margin-top: 0.2rem;
-  }
-  .signal-strength {
-    margin-top: 0.4rem;
-    height: 2px;
-    background: rgba(255,255,255,0.05);
-    border-radius: 1px;
-    overflow: hidden;
-  }
-  .signal-strength-fill {
-    height: 100%;
-    border-radius: 1px;
-    transition: width 1.5s ease;
-  }
-  .p1 .signal-strength-fill { background: linear-gradient(90deg, var(--cyan), var(--green)); }
-  .p2 .signal-strength-fill { background: linear-gradient(90deg, var(--amber), #ff6b35); }
-  .p3 .signal-strength-fill { background: linear-gradient(90deg, var(--purple), #ec4899); }
+/* ── PRIORITY GRID ── */
+.p-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5px;background:var(--border);}
+.p-card{background:var(--navy);padding:2.5rem 2rem;position:relative;overflow:hidden;transition:background .35s;}
+.p-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.pc1::before{background:linear-gradient(90deg,var(--green),var(--green-light));}
+.pc2::before{background:linear-gradient(90deg,var(--gold),#E8943A);}
+.pc3::before{background:linear-gradient(90deg,var(--blue-acc),#9B59B6);}
+.p-card:hover{background:var(--navy3);}
+.p-badge{display:inline-flex;align-items:center;gap:.5rem;margin-bottom:1.5rem;}
+.p-num{
+  font-size:.6rem;font-weight:500;letter-spacing:.12em;padding:.2rem .6rem;
+  font-family:var(--mono);
+}
+.pc1 .p-num{background:rgba(0,166,81,.12);color:var(--green);border:1px solid rgba(0,166,81,.25);}
+.pc2 .p-num{background:rgba(200,168,75,.12);color:var(--gold);border:1px solid rgba(200,168,75,.25);}
+.pc3 .p-num{background:rgba(74,158,219,.12);color:var(--blue-acc);border:1px solid rgba(74,158,219,.25);}
+.p-badge-lbl{font-size:.6rem;color:var(--text-muted);letter-spacing:.08em;}
+.p-title{font-family:var(--serif);font-size:1.05rem;font-weight:600;margin-bottom:1.5rem;color:var(--text);}
+.sig-list{list-style:none;display:flex;flex-direction:column;gap:.65rem;}
+.sig-item{
+  display:flex;align-items:flex-start;gap:.75rem;padding:.75rem;
+  background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05);
+  transition:border-color .3s,background .3s;cursor:default;
+}
+.sig-item:hover{background:rgba(0,166,81,.05);border-color:rgba(0,166,81,.2);}
+.sig-ico{
+  width:30px;height:30px;border-radius:2px;
+  display:flex;align-items:center;justify-content:center;font-size:.8rem;flex-shrink:0;
+}
+.pc1 .sig-ico{background:rgba(0,166,81,.12);}
+.pc2 .sig-ico{background:rgba(200,168,75,.12);}
+.pc3 .sig-ico{background:rgba(74,158,219,.12);}
+.sig-name{font-size:.76rem;color:var(--text);display:block;font-weight:500;}
+.sig-detail{font-size:.62rem;color:var(--text-muted);margin-top:.2rem;line-height:1.5;}
+.sig-bar{margin-top:.4rem;height:2px;background:rgba(255,255,255,.05);}
+.sig-fill{height:100%;transition:width 1.8s ease;}
+.pc1 .sig-fill{background:linear-gradient(90deg,var(--green),var(--green-light));}
+.pc2 .sig-fill{background:linear-gradient(90deg,var(--gold),var(--amber));}
+.pc3 .sig-fill{background:linear-gradient(90deg,var(--blue-acc),#9B59B6);}
 
-  /* SCENARIO TABS */
-  #scenarios { background: var(--bg2); }
-  .tab-nav {
-    display: flex;
-    gap: 0;
-    margin-bottom: 3rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .tab-btn {
-    flex: 1;
-    padding: 1rem 1.5rem;
-    background: transparent;
-    border: none;
-    border-right: 1px solid var(--border);
-    color: var(--text-muted);
-    font-family: var(--mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition: all 0.3s;
-    position: relative;
-    text-align: left;
-  }
-  .tab-btn:last-child { border-right: none; }
-  .tab-btn::after {
-    content: '';
-    position: absolute;
-    bottom: 0; left:0; right:0; height:2px;
-    background: var(--cyan);
-    transform: scaleX(0);
-    transition: transform 0.3s;
-  }
-  .tab-btn.active {
-    background: rgba(0,200,255,0.08);
-    color: var(--cyan);
-  }
-  .tab-btn.active::after { transform: scaleX(1); }
-  .tab-btn:hover:not(.active) { background: rgba(255,255,255,0.03); color: var(--text); }
-  .tab-label-main { display: block; font-weight: 400; }
-  .tab-label-sub { display: block; font-size: 0.6rem; color: inherit; opacity: 0.6; margin-top: 0.2rem; }
+/* ── HOUSEHOLD CARDS ── */
+.hh-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-top:2.5rem;}
+.hh-card{
+  background:var(--navy2);border:1px solid var(--border);padding:1.2rem;
+  transition:border-color .3s,box-shadow .3s;cursor:default;
+}
+.hh-card:hover{border-color:var(--border-h);box-shadow:var(--green-glow);}
+.hh-ico{font-size:1.3rem;margin-bottom:.5rem;}
+.hh-name{font-size:.72rem;color:var(--text);font-weight:500;margin-bottom:.3rem;}
+.hh-desc{font-size:.6rem;color:var(--text-muted);line-height:1.55;}
 
-  .tab-panel { display: none; }
-  .tab-panel.active { display: block; animation: fadeIn 0.4s ease; }
+/* ── SCENARIO TABS ── */
+.tab-nav{
+  display:flex;gap:0;margin-bottom:0;
+  border:1px solid var(--border);overflow:hidden;
+}
+.tab-btn{
+  flex:1;padding:1.1rem 1.5rem;
+  background:transparent;border:none;border-right:1px solid var(--border);
+  color:var(--text-muted);font-family:var(--sans);font-size:.68rem;
+  letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
+  transition:all .25s;position:relative;text-align:left;font-weight:500;
+}
+.tab-btn:last-child{border-right:none;}
+.tab-btn::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+  background:var(--green);transform:scaleX(0);transition:transform .25s;
+}
+.tab-btn.active{background:rgba(0,166,81,.08);color:var(--green);}
+.tab-btn.active::after{transform:scaleX(1);}
+.tab-btn:hover:not(.active){background:rgba(255,255,255,.03);color:var(--text);}
+.tab-lbl-m{display:block;font-weight:600;}
+.tab-lbl-s{display:block;font-size:.58rem;opacity:.65;margin-top:.2rem;font-weight:400;}
 
-  .scenario-layout {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem;
-    align-items: start;
-  }
-  .scenario-arch {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 2rem;
-    min-height: 480px;
-  }
-  .arch-title {
-    font-family: var(--display);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    margin-bottom: 2rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .arch-flow {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-  .arch-node {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.9rem 1rem;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    margin-bottom: 0;
-    position: relative;
-    transition: border-color 0.3s, box-shadow 0.3s;
-    cursor: default;
-  }
-  .arch-node:hover {
-    border-color: var(--border-hot);
-    box-shadow: var(--glow-cyan);
-  }
-  .arch-connector {
-    width: 1px;
-    height: 24px;
-    background: linear-gradient(180deg, var(--cyan-dim), transparent);
-    margin-left: 2rem;
-    position: relative;
-  }
-  .arch-connector::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: -3px;
-    width: 7px; height: 7px;
-    border-right: 1px solid var(--cyan-dim);
-    border-bottom: 1px solid var(--cyan-dim);
-    transform: rotate(45deg);
-  }
-  .node-icon {
-    width: 36px; height: 36px;
-    border-radius: 3px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1rem;
-    flex-shrink: 0;
-    background: rgba(0,200,255,0.1);
-  }
-  .node-text {}
-  .node-name {
-    font-size: 0.78rem;
-    color: var(--text);
-    display: block;
-  }
-  .node-desc {
-    font-size: 0.62rem;
-    color: var(--text-muted);
-    margin-top: 0.15rem;
-  }
-  .node-tag {
-    margin-left: auto;
-    font-size: 0.55rem;
-    letter-spacing: 0.1em;
-    padding: 0.2rem 0.5rem;
-    border-radius: 2px;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .tag-resolve { background: rgba(0,200,255,0.1); color: var(--cyan); border: 1px solid rgba(0,200,255,0.2); }
-  .tag-ingest { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.2); }
-  .tag-stitch { background: rgba(245,166,35,0.1); color: var(--amber); border: 1px solid rgba(245,166,35,0.2); }
-  .tag-store { background: rgba(168,85,247,0.1); color: var(--purple); border: 1px solid rgba(168,85,247,0.2); }
-  .tag-activate { background: rgba(255,69,96,0.1); color: var(--red); border: 1px solid rgba(255,69,96,0.2); }
-  .tag-govern { background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid rgba(255,255,255,0.1); }
+.tab-body{border:1px solid var(--border);border-top:none;padding:2.5rem;}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;animation:fadeIn .4s ease;}
 
-  .scenario-details { display: flex; flex-direction: column; gap: 1.5rem; }
-  .detail-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 1.5rem;
-  }
-  .detail-card-title {
-    font-size: 0.65rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    margin-bottom: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .detail-card-title::before {
-    content: '';
-    width: 4px; height: 4px;
-    background: var(--cyan);
-    border-radius: 50%;
-    box-shadow: var(--glow-cyan);
-  }
-  .detail-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .detail-list li {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    padding-left: 1rem;
-    position: relative;
-    line-height: 1.5;
-  }
-  .detail-list li::before {
-    content: '→';
-    position: absolute;
-    left: 0;
-    color: var(--cyan);
-    font-size: 0.65rem;
-  }
-  .detail-list li strong { color: var(--text); font-weight: 400; }
+/* ── SCENARIO LAYOUT ── */
+.scen-layout{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:start;}
+.scen-canvas-wrap{
+  background:var(--navy3);border:1px solid var(--border);
+  position:relative;overflow:hidden;
+}
+.scen-canvas-hd{
+  padding:1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.scen-canvas-title{font-size:.65rem;letter-spacing:.15em;text-transform:uppercase;color:var(--green);font-family:var(--mono);}
+.live-badge{
+  display:flex;align-items:center;gap:.4rem;font-size:.58rem;color:var(--green-light);
+  font-family:var(--mono);
+}
+.live-dot{width:5px;height:5px;border-radius:50%;background:var(--green-light);animation:pulse 1.4s ease infinite;}
+canvas.scen-canvas{display:block;width:100%;height:340px;}
 
-  .metric-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-    margin-top: 0.5rem;
-  }
-  .metric {
-    text-align: center;
-    padding: 0.75rem;
-    background: var(--bg);
-    border-radius: 3px;
-    border: 1px solid var(--border);
-  }
-  .metric-val {
-    font-family: var(--display);
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: var(--cyan);
-    display: block;
-  }
-  .metric-key {
-    font-size: 0.58rem;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-  }
+/* ── DETAIL CARDS ── */
+.d-cards{display:flex;flex-direction:column;gap:1.5rem;}
+.d-card{background:var(--navy);border:1px solid var(--border);padding:1.5rem;}
+.d-card-title{
+  font-size:.6rem;letter-spacing:.18em;text-transform:uppercase;color:var(--green);
+  margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;font-family:var(--mono);
+}
+.d-card-title::before{content:'';width:4px;height:4px;background:var(--green);border-radius:50%;box-shadow:var(--green-glow);}
+.d-list{list-style:none;display:flex;flex-direction:column;gap:.55rem;}
+.d-list li{font-size:.72rem;color:var(--text-muted);padding-left:1rem;position:relative;line-height:1.55;}
+.d-list li::before{content:'→';position:absolute;left:0;color:var(--green);font-size:.62rem;}
+.d-list li strong{color:var(--text);font-weight:500;}
+.m-row{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-top:.5rem;}
+.m-box{text-align:center;padding:.9rem;background:var(--navy3);border:1px solid var(--border);}
+.m-val{font-family:var(--serif);font-size:1.3rem;font-weight:700;color:var(--green);display:block;}
+.m-key{font-size:.58rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;font-family:var(--mono);}
 
-  /* COLLISION SECTION */
-  #collision { background: var(--bg); }
-  .collision-hero {
-    background: linear-gradient(135deg, rgba(255,69,96,0.05) 0%, transparent 60%);
-    border: 1px solid rgba(255,69,96,0.15);
-    border-radius: 6px;
-    padding: 2.5rem;
-    margin-bottom: 3rem;
-    display: grid;
-    grid-template-columns: 1fr 300px;
-    gap: 2rem;
-    align-items: center;
-  }
-  .collision-scenarios {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 1.5rem;
-    margin-bottom: 3rem;
-  }
-  .collision-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 1.8rem;
-    position: relative;
-    overflow: hidden;
-    transition: border-color 0.3s;
-  }
-  .collision-card:hover { border-color: rgba(255,69,96,0.3); }
-  .collision-card::before {
-    content: '';
-    position: absolute;
-    top:0; left:0; right:0; height:2px;
-    background: linear-gradient(90deg, var(--red), transparent);
-  }
-  .collision-type {
-    font-size: 0.6rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    color: var(--red);
-    margin-bottom: 0.75rem;
-  }
-  .collision-name {
-    font-family: var(--display);
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 1rem;
-  }
-  .collision-desc {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-    margin-bottom: 1.2rem;
-  }
-  .risk-meter {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 1rem;
-  }
-  .risk-label { font-size: 0.6rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; }
-  .risk-bar {
-    flex: 1;
-    height: 4px;
-    background: rgba(255,255,255,0.05);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-  .risk-fill {
-    height: 100%;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--amber), var(--red));
-    transition: width 2s ease;
-  }
-  .risk-val { font-size: 0.72rem; color: var(--red); font-weight: 400; }
+/* ── COMPARE TABLE ── */
+.cmp-wrap{margin-top:3rem;background:var(--navy);border:1px solid var(--border);}
+.cmp-hd{padding:1.2rem 1.5rem;border-bottom:1px solid var(--border);}
+.cmp-hd-t{font-size:.65rem;letter-spacing:.18em;text-transform:uppercase;color:var(--green);font-family:var(--mono);}
+.cmp-table{width:100%;border-collapse:collapse;}
+.cmp-table th{
+  font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--green);padding:.75rem 1.2rem;
+  border-bottom:1px solid var(--border);text-align:left;
+  background:rgba(0,166,81,.04);font-family:var(--mono);
+}
+.cmp-table td{
+  font-size:.68rem;color:var(--text-muted);padding:.75rem 1.2rem;
+  border-bottom:1px solid rgba(255,255,255,.04);vertical-align:top;line-height:1.5;
+}
+.cmp-table tr:last-child td{border-bottom:none;}
+.cmp-table td:first-child{color:var(--text);font-weight:500;}
+.ok{color:var(--green);}
+.no{color:var(--red);}
+.par{color:var(--gold);}
 
-  /* STRATEGY MATRIX */
-  .strategy-matrix {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.5px;
-    background: var(--border);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-    margin-bottom: 3rem;
-  }
-  .strategy-cell {
-    background: var(--surface);
-    padding: 2rem 1.5rem;
-    transition: background 0.3s;
-  }
-  .strategy-cell:hover { background: var(--surface2); }
-  .strategy-num {
-    font-family: var(--display);
-    font-size: 2rem;
-    font-weight: 800;
-    color: var(--border);
-    margin-bottom: 0.5rem;
-  }
-  .strategy-name {
-    font-family: var(--display);
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 0.75rem;
-  }
-  .strategy-desc {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-  }
-  .strategy-when {
-    margin-top: 1rem;
-    font-size: 0.62rem;
-    color: var(--cyan);
-    padding: 0.4rem 0.75rem;
-    background: rgba(0,200,255,0.05);
-    border: 1px solid rgba(0,200,255,0.1);
-    border-radius: 2px;
-  }
+/* ── COLLISION ── */
+.coll-banner{
+  display:grid;grid-template-columns:1fr 280px;gap:2rem;align-items:center;
+  background:linear-gradient(120deg,rgba(217,79,61,.05),transparent);
+  border:1px solid rgba(217,79,61,.15);padding:2.5rem;margin-bottom:3rem;
+}
+.coll-intro-t{font-size:.8rem;line-height:1.85;color:var(--text-muted);margin-bottom:1rem;font-weight:300;}
+.coll-intro-s{font-size:.7rem;color:var(--text-dim);line-height:1.6;}
+.coll-types{display:flex;flex-direction:column;gap:1rem;}
+.coll-type-pill{
+  text-align:center;padding:1.2rem;border-radius:0;
+}
+.coll-type-pill.merge{background:rgba(217,79,61,.07);border:1px solid rgba(217,79,61,.2);}
+.coll-type-pill.frag{background:rgba(200,168,75,.07);border:1px solid rgba(200,168,75,.2);}
+.coll-type-name{font-family:var(--serif);font-size:1.4rem;font-weight:700;}
+.coll-type-pill.merge .coll-type-name{color:var(--red);}
+.coll-type-pill.frag .coll-type-name{color:var(--gold);}
+.coll-type-sub{font-size:.62rem;color:var(--text-muted);margin-top:.3rem;font-family:var(--mono);}
 
-  /* GOVERNANCE */
-  #governance { background: var(--bg2); }
-  .governance-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem;
-  }
-  .gov-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .gov-panel-header {
-    padding: 1.2rem 1.5rem;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-  .gov-icon {
-    width: 32px; height: 32px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.9rem;
-  }
-  .gov-icon.cyan { background: rgba(0,200,255,0.1); }
-  .gov-icon.amber { background: rgba(245,166,35,0.1); }
-  .gov-icon.green { background: rgba(0,229,160,0.1); }
-  .gov-icon.red { background: rgba(255,69,96,0.1); }
-  .gov-panel-title {
-    font-family: var(--display);
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--text);
-  }
-  .gov-panel-body { padding: 1.5rem; }
-  .gov-rule {
-    display: flex;
-    gap: 1rem;
-    padding: 0.85rem 0;
-    border-bottom: 1px solid rgba(255,255,255,0.04);
-    align-items: flex-start;
-  }
-  .gov-rule:last-child { border-bottom: none; }
-  .gov-rule-num {
-    font-family: var(--mono);
-    font-size: 0.6rem;
-    color: var(--text-dim);
-    flex-shrink: 0;
-    margin-top: 0.1rem;
-  }
-  .gov-rule-content {}
-  .gov-rule-name {
-    font-size: 0.75rem;
-    color: var(--text);
-    display: block;
-    margin-bottom: 0.25rem;
-  }
-  .gov-rule-detail {
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    line-height: 1.5;
-  }
+.coll-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1.5rem;margin-bottom:3rem;}
+.coll-card{
+  background:var(--navy2);border:1px solid var(--border);
+  padding:1.8rem;position:relative;overflow:hidden;transition:border-color .3s;
+}
+.coll-card:hover{border-color:rgba(217,79,61,.3);}
+.coll-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--red),transparent);}
+.coll-cat{font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--red);margin-bottom:.6rem;font-family:var(--mono);}
+.coll-name{font-family:var(--serif);font-size:1rem;font-weight:600;color:var(--text);margin-bottom:1rem;}
+.coll-desc{font-size:.7rem;color:var(--text-muted);line-height:1.65;margin-bottom:1.2rem;}
+.risk-row{display:flex;align-items:center;gap:.75rem;}
+.risk-lbl{font-size:.58rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;font-family:var(--mono);}
+.risk-bar{flex:1;height:3px;background:rgba(255,255,255,.06);}
+.risk-fill{height:100%;background:linear-gradient(90deg,var(--amber),var(--red));transition:width 2s ease;}
+.risk-val{font-size:.68rem;color:var(--red);font-family:var(--mono);}
 
-  /* INCIDENT PLAYBOOK */
-  .playbook {
-    margin-top: 3rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .playbook-header {
-    padding: 1.5rem 2rem;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .playbook-title {
-    font-family: var(--display);
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text);
-  }
-  .playbook-badge {
-    font-size: 0.6rem;
-    letter-spacing: 0.1em;
-    padding: 0.3rem 0.8rem;
-    border-radius: 2px;
-    background: rgba(255,69,96,0.1);
-    color: var(--red);
-    border: 1px solid rgba(255,69,96,0.2);
-    text-transform: uppercase;
-  }
-  .playbook-steps {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0;
-  }
-  .playbook-step {
-    padding: 2rem 1.5rem;
-    border-right: 1px solid var(--border);
-    position: relative;
-    transition: background 0.3s;
-  }
-  .playbook-step:last-child { border-right: none; }
-  .playbook-step:hover { background: var(--surface2); }
-  .playbook-step::after {
-    content: '›';
-    position: absolute;
-    right: -0.6rem;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 1.2rem;
-    color: var(--border-hot);
-    z-index: 1;
-  }
-  .playbook-step:last-child::after { display: none; }
-  .step-phase {
-    font-size: 0.55rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    margin-bottom: 0.75rem;
-  }
-  .step-icon { font-size: 1.5rem; margin-bottom: 0.75rem; }
-  .step-name {
-    font-family: var(--display);
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 0.75rem;
-  }
-  .step-actions {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-  .step-actions li {
-    font-size: 0.62rem;
-    color: var(--text-muted);
-    padding-left: 0.75rem;
-    position: relative;
-    line-height: 1.4;
-  }
-  .step-actions li::before {
-    content: '·';
-    position: absolute;
-    left: 0;
-    color: var(--cyan);
-  }
+/* ── STRATEGY MATRIX ── */
+.strat-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:1.5px;background:var(--border);margin-bottom:3rem;
+}
+.strat-cell{
+  background:var(--navy);padding:2rem 1.5rem;transition:background .3s;
+}
+.strat-cell:hover{background:var(--navy3);}
+.strat-n{font-family:var(--serif);font-size:2.2rem;font-weight:700;color:rgba(0,166,81,.12);margin-bottom:.4rem;}
+.strat-name{font-family:var(--serif);font-size:.9rem;font-weight:600;color:var(--text);margin-bottom:.75rem;}
+.strat-desc{font-size:.68rem;color:var(--text-muted);line-height:1.65;}
+.strat-when{
+  margin-top:1rem;font-size:.6rem;color:var(--green);font-family:var(--mono);
+  padding:.4rem .75rem;background:rgba(0,166,81,.06);border-left:2px solid var(--green);
+}
 
-  /* IDENTITY GRAPH VIZ */
-  .identity-graph-container {
-    position: relative;
-    width: 100%;
-    height: 300px;
-    overflow: hidden;
-  }
-  #identity-graph { width:100%; height:100%; }
+/* ── GOVERNANCE ── */
+.gov-grid{display:grid;grid-template-columns:1fr 1fr;gap:2rem;}
+.gov-panel{background:var(--navy);border:1px solid var(--border);}
+.gov-ph{
+  padding:1.1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:.75rem;
+}
+.gov-ico{width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:.9rem;}
+.gov-ph-t{font-family:var(--serif);font-size:.85rem;font-weight:600;color:var(--text);}
+.gov-pb{padding:1.2rem 1.5rem;}
+.gov-rule{
+  display:flex;gap:1rem;padding:.8rem 0;
+  border-bottom:1px solid rgba(255,255,255,.04);align-items:flex-start;
+}
+.gov-rule:last-child{border-bottom:none;}
+.gov-rn{font-size:.58rem;color:var(--text-dim);flex-shrink:0;margin-top:.1rem;font-family:var(--mono);}
+.gov-rc{}
+.gov-rname{font-size:.74rem;color:var(--text);display:block;margin-bottom:.25rem;font-weight:500;}
+.gov-rdet{font-size:.62rem;color:var(--text-muted);line-height:1.55;}
 
-  /* SIGNAL RADAR */
-  .radar-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
+/* ── PLAYBOOK ── */
+.playbook{margin-top:3rem;background:var(--navy);border:1px solid var(--border);}
+.pb-hd{
+  padding:1.4rem 2rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.pb-t{font-family:var(--serif);font-size:1rem;font-weight:600;color:var(--text);}
+.pb-badge{
+  font-size:.58rem;letter-spacing:.1em;padding:.3rem .75rem;
+  background:rgba(217,79,61,.1);color:var(--red);
+  border:1px solid rgba(217,79,61,.2);text-transform:uppercase;font-family:var(--mono);
+}
+.pb-steps{display:grid;grid-template-columns:repeat(5,1fr);}
+.pb-step{
+  padding:1.8rem 1.2rem;border-right:1px solid var(--border);
+  transition:background .3s;position:relative;
+}
+.pb-step:last-child{border-right:none;}
+.pb-step:hover{background:var(--navy3);}
+.pb-step::after{
+  content:'›';position:absolute;right:-10px;top:50%;
+  transform:translateY(-50%);font-size:1.1rem;color:var(--border-h);z-index:1;
+}
+.pb-step:last-child::after{display:none;}
+.pb-phase{font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text-dim);margin-bottom:.75rem;font-family:var(--mono);}
+.pb-ico{font-size:1.4rem;margin-bottom:.75rem;}
+.pb-name{font-family:var(--serif);font-size:.8rem;font-weight:600;color:var(--text);margin-bottom:.75rem;}
+.pb-acts{list-style:none;display:flex;flex-direction:column;gap:.4rem;}
+.pb-acts li{font-size:.6rem;color:var(--text-muted);padding-left:.75rem;position:relative;line-height:1.45;}
+.pb-acts li::before{content:'·';position:absolute;left:0;color:var(--green);}
 
-  /* FOOTER */
-  footer {
-    position: relative;
-    z-index: 1;
-    padding: 3rem;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .footer-logo {
-    font-family: var(--display);
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-  }
-  .footer-copy {
-    font-size: 0.62rem;
-    color: var(--text-dim);
-    letter-spacing: 0.1em;
-  }
+/* ── FOOTER ── */
+footer{
+  position:relative;z-index:1;padding:2.5rem 3.5rem;
+  border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--navy);
+}
+.ft-brand{display:flex;align-items:center;gap:.75rem;}
+.ft-logo{width:28px;height:28px;background:var(--green);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:.8rem;font-weight:700;color:#fff;}
+.ft-t{font-size:.68rem;color:var(--text-muted);letter-spacing:.08em;}
+.ft-copy{font-size:.6rem;color:var(--text-dim);font-family:var(--mono);}
 
-  /* UTILITY */
-  .divider {
-    width: 100%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--border), transparent);
-    margin: 0;
-  }
+/* ── ANIMATIONS ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.5;transform:scale(.8);}}
 
-  .glow-dot {
-    width: 6px; height: 6px;
-    border-radius: 50%;
-    background: var(--cyan);
-    box-shadow: var(--glow-cyan);
-    display: inline-block;
-    animation: pulse 2s ease infinite;
-  }
-  @keyframes pulse {
-    0%,100% { opacity:1; transform:scale(1); }
-    50% { opacity:0.5; transform:scale(0.8); }
-  }
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .7s ease,transform .7s ease;}
+.reveal.visible{opacity:1;transform:translateY(0);}
+.rd1{transition-delay:.1s;}.rd2{transition-delay:.2s;}.rd3{transition-delay:.3s;}.rd4{transition-delay:.4s;}
 
-  @keyframes fadeUp {
-    from { opacity:0; transform:translateY(20px); }
-    to { opacity:1; transform:translateY(0); }
-  }
-  @keyframes fadeIn {
-    from { opacity:0; }
-    to { opacity:1; }
-  }
-
-  /* SCROLL ANIMATIONS */
-  .reveal {
-    opacity: 0;
-    transform: translateY(30px);
-    transition: opacity 0.7s ease, transform 0.7s ease;
-  }
-  .reveal.visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  .reveal-delay-1 { transition-delay: 0.1s; }
-  .reveal-delay-2 { transition-delay: 0.2s; }
-  .reveal-delay-3 { transition-delay: 0.3s; }
-  .reveal-delay-4 { transition-delay: 0.4s; }
-
-  /* HOUSEHOLD SIGNALS EXPLAINER */
-  .household-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1rem;
-    margin-top: 2rem;
-  }
-  .household-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 1.2rem;
-    text-align: center;
-    transition: border-color 0.3s, box-shadow 0.3s;
-  }
-  .household-card:hover {
-    border-color: var(--border-hot);
-    box-shadow: var(--glow-cyan);
-  }
-  .hh-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
-  .hh-name { font-size: 0.72rem; color: var(--text); margin-bottom: 0.3rem; }
-  .hh-desc { font-size: 0.6rem; color: var(--text-muted); line-height: 1.5; }
-
-  /* ANIMATED COUNTER */
-  .counter { display: inline-block; }
-
-  /* ACTIVE PILL INDICATOR */
-  .live-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.6rem;
-    letter-spacing: 0.1em;
-    color: var(--green);
-    text-transform: uppercase;
-  }
-  .live-dot {
-    width: 5px; height: 5px;
-    border-radius: 50%;
-    background: var(--green);
-    animation: pulse 1.5s ease infinite;
-  }
-
-  /* COMPARISON TABLE */
-  .compare-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 1rem;
-  }
-  .compare-table th {
-    font-size: 0.62rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-    background: rgba(0,200,255,0.03);
-  }
-  .compare-table td {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgba(255,255,255,0.04);
-    vertical-align: top;
-    line-height: 1.5;
-  }
-  .compare-table tr:last-child td { border-bottom: none; }
-  .compare-table td:first-child { color: var(--text); }
-  .check { color: var(--green); }
-  .cross { color: var(--red); }
-  .partial { color: var(--amber); }
-
-  .tag-vendor {
-    display: inline-block;
-    font-size: 0.55rem;
-    padding: 0.15rem 0.5rem;
-    border-radius: 2px;
-    margin-right: 0.3rem;
-    font-family: var(--mono);
-  }
-  .tag-mp { background: rgba(0,200,255,0.1); color: var(--cyan); }
-  .tag-seg { background: rgba(0,229,160,0.1); color: var(--green); }
-  .tag-aws { background: rgba(245,166,35,0.1); color: var(--amber); }
-  .tag-gcp { background: rgba(168,85,247,0.1); color: var(--purple); }
+/* VENDOR TAGS */
+.vtag{display:inline-block;font-size:.55rem;padding:.15rem .45rem;margin-right:.25rem;font-family:var(--mono);}
+.vt-mp{background:rgba(0,166,81,.12);color:var(--green);}
+.vt-seg{background:rgba(74,158,219,.12);color:var(--blue-acc);}
+.vt-aws{background:rgba(200,168,75,.12);color:var(--gold);}
+.vt-gcp{background:rgba(217,79,61,.12);color:var(--red);}
 </style>
 </head>
 <body>
 
-<div class="cursor" id="cursor"></div>
-<div class="cursor-ring" id="cursorRing"></div>
-
-<canvas id="hero-canvas"></canvas>
+<div id="cur"></div>
+<div id="cur-r"></div>
+<canvas id="bg-canvas"></canvas>
 
 <!-- NAV -->
 <nav>
-  <div class="nav-logo">Identity<span>OS</span></div>
+  <div class="nav-brand">
+    <div class="nav-logo-mark">IR</div>
+    <div>
+      <div class="nav-title">Identity Resolution Framework</div>
+      <div class="nav-sub">Enterprise CDP Advisory · UK Market</div>
+    </div>
+  </div>
   <ul>
-    <li><a href="#priority">Strategy</a></li>
-    <li><a href="#scenarios">Scenarios</a></li>
-    <li><a href="#collision">Collision</a></li>
-    <li><a href="#governance">Governance</a></li>
+    <li><button class="nav-link" onclick="scrollTo_('section-priority')">Strategy</button></li>
+    <li><button class="nav-link" onclick="scrollTo_('section-scenarios')">Scenarios</button></li>
+    <li><button class="nav-link" onclick="scrollTo_('section-collision')">Collision</button></li>
+    <li><button class="nav-link" onclick="scrollTo_('section-governance')">Governance</button></li>
   </ul>
-  <div class="nav-badge">v2.4 · UK Framework</div>
+  <div class="nav-tag">v2.4 · Confidential</div>
 </nav>
 
 <!-- HERO -->
-<section class="hero">
-  <div class="hero-content">
-    <div class="hero-eyebrow">Identity Resolution Framework · Enterprise CDP</div>
+<div class="hero">
+  <div class="hero-left">
+    <div class="hero-eyebrow"><span class="hero-eyebrow-line"></span>BCG Advisory · Data & Digital Practice</div>
     <h1>
-      <span class="line1">Resolve.</span>
-      <span class="line2">Collide. Recover.</span>
-      <span class="line3">Govern.</span>
+      <span class="h1-a">Resolve.</span>
+      <span class="h1-b">Unify. Recover.</span>
+      <span class="h1-c">Govern.</span>
     </h1>
-    <p class="hero-desc">
-      A full-stack identity resolution strategy across mParticle, Segment, and cloud-native CDPs — 
-      with deterministic & probabilistic signal hierarchies, collision playbooks, and enterprise governance controls.
-    </p>
-    <div class="hero-stats">
-      <div class="stat">
-        <span class="stat-val" data-target="3">0</span>
-        <span class="stat-label">Priority Tiers</span>
-      </div>
-      <div class="stat">
-        <span class="stat-val" data-target="4">0</span>
-        <span class="stat-label">CDP Scenarios</span>
-      </div>
-      <div class="stat">
-        <span class="stat-val" data-target="5">0</span>
-        <span class="stat-label">Recovery Phases</span>
-      </div>
+    <p class="hero-desc">A full-stack identity resolution strategy spanning mParticle, Segment, and cloud-native CDPs on AWS and GCP — with signal hierarchies, collision playbooks, and enterprise governance controls for the UK market.</p>
+    <div class="hero-kpis">
+      <div class="kpi"><span class="kpi-val" data-target="3">0</span><span class="kpi-lbl">Priority Tiers</span></div>
+      <div class="kpi"><span class="kpi-val" data-target="4">0</span><span class="kpi-lbl">CDP Scenarios</span></div>
+      <div class="kpi"><span class="kpi-val" data-target="6">0</span><span class="kpi-lbl">Governance Controls</span></div>
     </div>
   </div>
-  <div class="scroll-hint">
-    <span>Scroll</span>
-    <div class="scroll-line"></div>
+  <div class="hero-right">
+    <canvas id="hero-diagram"></canvas>
   </div>
-</section>
+  <div class="scroll-hint"><span>Scroll</span><div class="scroll-line"></div></div>
+</div>
 
-<div class="divider"></div>
+<div class="div-line"></div>
 
-<!-- IDENTITY PRIORITY SECTION -->
-<section id="priority">
-  <div class="section-header reveal">
-    <div class="section-num">01</div>
-    <div class="section-title-block">
-      <div class="section-label">Signal Hierarchy</div>
-      <div class="section-title">Identity Resolution <em>Strategy</em></div>
+<!-- S1: PRIORITY -->
+<section id="section-priority">
+  <div class="sec-hd reveal">
+    <div class="sec-n">01</div>
+    <div class="sec-tb">
+      <div class="sec-eyebrow">// signal_hierarchy.config</div>
+      <div class="sec-title">Identity Resolution <em>Signal Strategy</em></div>
     </div>
   </div>
 
-  <div class="priority-grid reveal">
-    <!-- PRIORITY 1 -->
-    <div class="priority-card p1">
-      <div class="priority-badge">
-        <span class="p-num">P1</span>
-        <span class="p-label">Deterministic · High Fidelity</span>
-      </div>
-      <div class="priority-title">Primary Identity Anchors</div>
-      <ul class="signal-list">
-        <li class="signal-item">
-          <div class="signal-icon">✉</div>
-          <div class="signal-info">
-            <span class="signal-name">Email Address (Hashed SHA-256)</span>
-            <div class="signal-detail">Primary PII anchor. Must be normalised (lowercase, trimmed). Double-hash for downstream ad platforms. Lifetime persistence.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="96%"></div></div>
-          </div>
+  <div class="p-grid reveal">
+    <!-- P1 -->
+    <div class="p-card pc1">
+      <div class="p-badge"><span class="p-num">P1</span><span class="p-badge-lbl">Deterministic · High Fidelity</span></div>
+      <div class="p-title">Primary Identity Anchors</div>
+      <ul class="sig-list">
+        <li class="sig-item">
+          <div class="sig-ico">✉</div>
+          <div><span class="sig-name">Email Address (SHA-256 Hashed)</span>
+          <div class="sig-detail">Primary PII anchor. Normalise: lowercase + trim. Double-hash for ad platform onboarding. Lifetime persistence. RFC 5322 validation at ingest gate.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="96%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">📞</div>
-          <div class="signal-info">
-            <span class="signal-name">Primary Phone Number (E.164)</span>
-            <div class="signal-detail">Normalise to E.164 (+44XXXXXXXXXX). Validate via Twilio Lookup or similar. High cross-device linkage value.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="91%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">📞</div>
+          <div><span class="sig-name">Primary Phone (E.164 Format)</span>
+          <div class="sig-detail">Normalise to +44XXXXXXXXXX. Validate via Twilio Lookup. High cross-device linkage. Store hashed; raw only in consent-gated PII vault.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="91%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">🏠</div>
-          <div class="signal-info">
-            <span class="signal-name">UK Postcode — First 4 Digits</span>
-            <div class="signal-detail">e.g. SW1A from SW1A 2AA. Household-level signal. Combine with full name for strong household affinity. GDPR-compliant partial truncation.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="82%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">🏠</div>
+          <div><span class="sig-name">UK Postcode · First 4 Characters</span>
+          <div class="sig-detail">e.g. SW1A from SW1A 2AA. Household-level anchor. Combine with full name for household affinity scoring. GDPR-compliant partial truncation per ICO guidance.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="82%"></div></div></div>
         </li>
       </ul>
     </div>
-
-    <!-- PRIORITY 2 -->
-    <div class="priority-card p2">
-      <div class="priority-badge">
-        <span class="p-num">P2</span>
-        <span class="p-label">Supplemental · Household Signals</span>
-      </div>
-      <div class="priority-title">Secondary & Household Signals</div>
-      <ul class="signal-list">
-        <li class="signal-item">
-          <div class="signal-icon">📱</div>
-          <div class="signal-info">
-            <span class="signal-name">Secondary Phone Number</span>
-            <div class="signal-detail">Work phone, partner number, alternate mobile. Link to same profile via association graph — not a direct merge.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="68%"></div></div>
-          </div>
+    <!-- P2 -->
+    <div class="p-card pc2">
+      <div class="p-badge"><span class="p-num">P2</span><span class="p-badge-lbl">Supplemental · Household Signals</span></div>
+      <div class="p-title">Secondary & Household Signals</div>
+      <ul class="sig-list">
+        <li class="sig-item">
+          <div class="sig-ico">📱</div>
+          <div><span class="sig-name">Secondary Phone Number</span>
+          <div class="sig-detail">Work or partner mobile. Associate to same profile via graph edge — not a direct merge. Requires P1 anchor present before secondary phone linked.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="68%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">🌐</div>
-          <div class="signal-info">
-            <span class="signal-name">Shared WiFi / IP + Time Window</span>
-            <div class="signal-detail">Same household IP within a 24h window. Combine with postcode match for household graph edge. Privacy risk: shared NAT must be mitigated.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="62%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">🌐</div>
+          <div><span class="sig-name">Shared WiFi IP + Time Window</span>
+          <div class="sig-detail">Same household IP within 24h. Combine with postcode match for household graph edge. Mitigate shared NAT (offices, coffee shops) with postcode co-verification.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="62%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">💳</div>
-          <div class="signal-info">
-            <span class="signal-name">Loyalty / Account ID</span>
-            <div class="signal-detail">CRM / loyalty programme ID. High-fidelity offline signal. Link to email anchor via known-user graph.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="75%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">💳</div>
+          <div><span class="sig-name">Loyalty / CRM Account ID</span>
+          <div class="sig-detail">High-fidelity offline signal. Link to email anchor via known-user graph. Enables offline-to-online bridging for closed-loop attribution.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="75%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">🏡</div>
-          <div class="signal-info">
-            <span class="signal-name">Household Co-habitation Signals</span>
-            <div class="signal-detail">Shared delivery address, joint account holder, same council tax reference, co-registered devices on same SSID.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="58%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">🏡</div>
+          <div><span class="sig-name">Household Co-habitation Signals</span>
+          <div class="sig-detail">Shared delivery address, joint account holder, same council tax ref, co-registered devices on same SSID within 7-day consistency window.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="57%"></div></div></div>
         </li>
       </ul>
     </div>
-
-    <!-- PRIORITY 3 -->
-    <div class="priority-card p3">
-      <div class="priority-badge">
-        <span class="p-num">P3</span>
-        <span class="p-label">Probabilistic · Device & Behavioural</span>
-      </div>
-      <div class="priority-title">Device & Behavioural Signals</div>
-      <ul class="signal-list">
-        <li class="signal-item">
-          <div class="signal-icon">🤖</div>
-          <div class="signal-info">
-            <span class="signal-name">GAID — Google Advertising ID</span>
-            <div class="signal-detail">Android device identity. Ephemeral post-Android 12 user opt-out. Store with timestamp; decay score after 90 days.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="55%"></div></div>
-          </div>
+    <!-- P3 -->
+    <div class="p-card pc3">
+      <div class="p-badge"><span class="p-num">P3</span><span class="p-badge-lbl">Probabilistic · Device & Behavioural</span></div>
+      <div class="p-title">Device & Behavioural Signals</div>
+      <ul class="sig-list">
+        <li class="sig-item">
+          <div class="sig-ico">🤖</div>
+          <div><span class="sig-name">GAID — Google Advertising ID</span>
+          <div class="sig-detail">Android device identity. Ephemeral post-Android 12 opt-out. Store with timestamp; decay confidence score after 90 days inactivity.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="55%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">🍎</div>
-          <div class="signal-info">
-            <span class="signal-name">IDFA — iOS Identifier</span>
-            <div class="signal-detail">ATT-gated since iOS 14.5. Opt-in rate ~30-45% UK avg. Treat as sparse; model fallback via SKAdNetwork attribution.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="38%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">🍎</div>
+          <div><span class="sig-name">IDFA — iOS Identifier (ATT-gated)</span>
+          <div class="sig-detail">Opt-in rate ~30–45% UK avg post-iOS 14.5. Treat as sparse. Model fallback via SKAdNetwork + PCM attribution where IDFA unavailable.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="38%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">🌍</div>
-          <div class="signal-info">
-            <span class="signal-name">Browser Fingerprint + User Agent</span>
-            <div class="signal-detail">Canvas, WebGL, font enumeration, screen resolution. Probabilistic only. Must comply with ICO cookie guidance. 30-day TTL max.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="42%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">🌍</div>
+          <div><span class="sig-name">Browser Fingerprint + User Agent</span>
+          <div class="sig-detail">Canvas, WebGL, font enumeration, screen res. Probabilistic only. ICO cookie guidance compliance mandatory. 30-day TTL maximum.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="42%"></div></div></div>
         </li>
-        <li class="signal-item">
-          <div class="signal-icon">⚙️</div>
-          <div class="signal-info">
-            <span class="signal-name">OS / Device Model + Timestamp</span>
-            <div class="signal-detail">OS version, device make/model, first-seen / last-seen timestamps. Used for profile freshness scoring and probabilistic cross-device bridging.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="30%"></div></div>
-          </div>
-        </li>
-        <li class="signal-item">
-          <div class="signal-icon">🔗</div>
-          <div class="signal-info">
-            <span class="signal-name">Resolution Score (Composite)</span>
-            <div class="signal-detail">Confidence score 0–100 derived from signal presence, age, and co-occurrence. Threshold: ≥75 for deterministic merge; 45–74 for probabilistic link; &lt;45 fragment only.</div>
-            <div class="signal-strength"><div class="signal-strength-fill" style="width:0%" data-width="85%"></div></div>
-          </div>
+        <li class="sig-item">
+          <div class="sig-ico">⚙️</div>
+          <div><span class="sig-name">OS / Device + Resolution Score</span>
+          <div class="sig-detail">Composite confidence 0–100. ≥75 = deterministic merge. 45–74 = probabilistic link. &lt;45 = fragment only. OS + first/last seen timestamps for freshness scoring.</div>
+          <div class="sig-bar"><div class="sig-fill" data-w="85%"></div></div></div>
         </li>
       </ul>
     </div>
   </div>
 
-  <!-- HOUSEHOLD SIGNALS DETAIL -->
-  <div class="reveal reveal-delay-2" style="margin-top:3rem;">
-    <div class="section-label" style="margin-bottom:1rem;">Additional Household-Level Signals · Priority 2 Extended</div>
-    <div class="household-grid">
-      <div class="household-card">
-        <div class="hh-icon">📦</div>
-        <div class="hh-name">Delivery Address Match</div>
-        <div class="hh-desc">Same delivery address across separate profiles within 180-day window creates household edge</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">🔌</div>
-        <div class="hh-name">Same Router / SSID</div>
-        <div class="hh-desc">Co-located Wi-Fi pings with matching SSID hash across profiles. Requires time-windowed correlation</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">🧾</div>
-        <div class="hh-name">Council Tax / Utility Ref</div>
-        <div class="hh-desc">Offline data partner signal. High precision household anchor. Consent required for onboarding</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">🚗</div>
-        <div class="hh-name">Vehicle Registration Cluster</div>
-        <div class="hh-desc">Same driveway signals from DVLA-derived data. Insurance / automotive vertical specific</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">📺</div>
-        <div class="hh-name">Connected TV (HbbTV / ACR)</div>
-        <div class="hh-desc">Smart TV household UUID. Bridges streaming identities across multiple household members</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">🏦</div>
-        <div class="hh-name">Joint Financial Account</div>
-        <div class="hh-desc">Open Banking consent signals linking co-account holders. High precision but consent-gated</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">📡</div>
-        <div class="hh-name">ISP Subscriber ID</div>
-        <div class="hh-desc">Telco-derived household broadband subscriber. Available via data clean rooms (TeleAds/LiveRamp)</div>
-      </div>
-      <div class="household-card">
-        <div class="hh-icon">🗺️</div>
-        <div class="hh-name">Geofence Co-presence</div>
-        <div class="hh-desc">Repeated co-location at residential geofence between 10pm–7am. Requires 7+ day consistency</div>
-      </div>
+  <!-- Household extended -->
+  <div class="reveal rd2" style="margin-top:3rem;">
+    <div class="sec-eyebrow" style="margin-bottom:1rem;">// extended_household_signals [ Priority 2 ]</div>
+    <div class="hh-grid">
+      <div class="hh-card"><div class="hh-ico">📦</div><div class="hh-name">Delivery Address Match</div><div class="hh-desc">Same delivery address across separate profiles within 180-day window creates household edge</div></div>
+      <div class="hh-card"><div class="hh-ico">🔌</div><div class="hh-name">Router / SSID Hash</div><div class="hh-desc">Co-located Wi-Fi SSID hash across profiles. Requires time-windowed correlation. Demote for public hotspots</div></div>
+      <div class="hh-card"><div class="hh-ico">🧾</div><div class="hh-name">Council Tax Reference</div><div class="hh-desc">Offline data partner signal. High precision household anchor. Explicit consent required for onboarding</div></div>
+      <div class="hh-card"><div class="hh-ico">🚗</div><div class="hh-name">Vehicle Reg. Cluster</div><div class="hh-desc">Same driveway signals from DVLA-derived data. Insurance / automotive vertical specific use case</div></div>
+      <div class="hh-card"><div class="hh-ico">📺</div><div class="hh-name">Connected TV (HbbTV/ACR)</div><div class="hh-desc">Smart TV household UUID bridges streaming identities across multiple household members</div></div>
+      <div class="hh-card"><div class="hh-ico">🏦</div><div class="hh-name">Joint Financial Account</div><div class="hh-desc">Open Banking consent signals linking co-account holders. High precision but consent-gated per FCA</div></div>
+      <div class="hh-card"><div class="hh-ico">📡</div><div class="hh-name">ISP Subscriber ID</div><div class="hh-desc">Telco-derived broadband subscriber signal. Available via data clean rooms (TeleAds / LiveRamp)</div></div>
+      <div class="hh-card"><div class="hh-ico">🗺️</div><div class="hh-name">Geofence Co-presence</div><div class="hh-desc">Repeated co-location at residential geofence 10pm–7am. Requires ≥7-day consistency window</div></div>
     </div>
   </div>
 </section>
 
-<div class="divider"></div>
+<div class="div-line"></div>
 
-<!-- SCENARIO SECTION -->
-<section id="scenarios">
-  <div class="section-header reveal">
-    <div class="section-num">02</div>
-    <div class="section-title-block">
-      <div class="section-label">CDP Architecture</div>
-      <div class="section-title">Four Identity <em>Resolution</em> Scenarios</div>
+<!-- S2: SCENARIOS -->
+<section id="section-scenarios" class="alt">
+  <div class="sec-hd reveal">
+    <div class="sec-n">02</div>
+    <div class="sec-tb">
+      <div class="sec-eyebrow">// cdp_architecture_scenarios</div>
+      <div class="sec-title">Four Identity Resolution <em>Scenarios</em></div>
     </div>
   </div>
 
-  <div class="tab-nav reveal">
-    <button class="tab-btn active" data-tab="mparticle">
-      <span class="tab-label-main">mParticle</span>
-      <span class="tab-label-sub">Native IDSync · MPID</span>
-    </button>
-    <button class="tab-btn" data-tab="segment">
-      <span class="tab-label-main">Segment</span>
-      <span class="tab-label-sub">Identity Merge · Personas</span>
-    </button>
-    <button class="tab-btn" data-tab="aws">
-      <span class="tab-label-main">CDP Agnostic · AWS</span>
-      <span class="tab-label-sub">Sagemaker · Entity Resolution</span>
-    </button>
-    <button class="tab-btn" data-tab="gcp">
-      <span class="tab-label-main">CDP Agnostic · GCP</span>
-      <span class="tab-label-sub">BigQuery · Dataplex · CDAP</span>
-    </button>
-  </div>
-
-  <!-- MPARTICLE TAB -->
-  <div class="tab-panel active" id="tab-mparticle">
-    <div class="scenario-layout">
-      <div class="scenario-arch">
-        <div class="arch-title">mParticle · Identity Architecture Flow <span class="live-indicator" style="float:right"><span class="live-dot"></span>IDSync API</span></div>
-        <div class="arch-flow">
-          <div class="arch-node">
-            <div class="node-icon">📥</div>
-            <div class="node-text">
-              <span class="node-name">Event Ingest — Web, iOS, Android, Server</span>
-              <div class="node-desc">mParticle SDK collects events with identity objects attached. Batch + real-time streams.</div>
-            </div>
-            <span class="node-tag tag-ingest">Ingest</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔑</div>
-            <div class="node-text">
-              <span class="node-name">IDSync Identity Request</span>
-              <div class="node-desc">Client sends identity types (email, customerid, GAID, IDFA) in priority order. mParticle evaluates against IDSync profile.</div>
-            </div>
-            <span class="node-tag tag-resolve">Resolve</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🧠</div>
-            <div class="node-text">
-              <span class="node-name">MPID Resolution Engine</span>
-              <div class="node-desc">Assign or retrieve mParticle ID (MPID). Identity priority waterfall: email → phone → customerID → device. Copy/No-Copy/Default strategies.</div>
-            </div>
-            <span class="node-tag tag-stitch">Stitch</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🗄️</div>
-            <div class="node-text">
-              <span class="node-name">User Profile Store (Zero-Copy Warehouse)</span>
-              <div class="node-desc">Profile stored in mParticle. Zero-copy mode: direct Snowflake/BigQuery write without data duplication. Row-level security per tenant.</div>
-            </div>
-            <span class="node-tag tag-store">Store</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">📤</div>
-            <div class="node-text">
-              <span class="node-name">Audience Activation + Forwarding</span>
-              <div class="node-desc">Segment-filtered audiences forwarded to GA4, Meta, The Trade Desk, Braze etc. MPID as common join key.</div>
-            </div>
-            <span class="node-tag tag-activate">Activate</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔍</div>
-            <div class="node-text">
-              <span class="node-name">Identity Audit Log + Data Master</span>
-              <div class="node-desc">Every MPID merge/split event logged with timestamp, triggering signal, and operator. Full GDPR DSR support via MPID purge.</div>
-            </div>
-            <span class="node-tag tag-govern">Govern</span>
-          </div>
-        </div>
-      </div>
-      <div class="scenario-details">
-        <div class="detail-card">
-          <div class="detail-card-title">IDSync Strategy Configuration</div>
-          <ul class="detail-list">
-            <li><strong>Profile Strategy:</strong> Set to "Default" for known users; "Do Not Copy" for anonymous → known transitions to prevent profile pollution</li>
-            <li><strong>Priority Order:</strong> customerid → email → phone → IDFA/GAID → device_application_stamp</li>
-            <li><strong>Known User Threshold:</strong> ≥1 deterministic ID required before profile merge is triggered</li>
-            <li><strong>Login Identity API:</strong> Call <code>identify()</code> on login events; <code>login()</code> on new sessions; never call <code>modify()</code> without a known anchor</li>
-            <li><strong>Alias vs Merge:</strong> Use alias only for temp anonymous → known; merge only with business approval workflow</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Collision Prevention Controls</div>
-          <ul class="detail-list">
-            <li><strong>Identity Priority Locking:</strong> Email is immutable primary — cannot be replaced by device signal alone</li>
-            <li><strong>Max Aliases per MPID:</strong> Set alias limit to 5 per profile to prevent runaway merge chains</li>
-            <li><strong>Shared Device Detection:</strong> Flag profiles with >3 distinct user-agents on same GAID within 7 days</li>
-            <li><strong>mParticle Data Master:</strong> Enable schema validation and block non-conforming identity objects at ingest</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Key Performance Metrics</div>
-          <div class="metric-row">
-            <div class="metric"><span class="metric-val">97%</span><span class="metric-key">Match Rate</span></div>
-            <div class="metric"><span class="metric-val">&lt;50ms</span><span class="metric-key">IDSync Latency</span></div>
-            <div class="metric"><span class="metric-val">99.9%</span><span class="metric-key">SLA Uptime</span></div>
-          </div>
-        </div>
-      </div>
+  <div class="reveal">
+    <div class="tab-nav" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="mp" role="tab"><span class="tab-lbl-m">mParticle</span><span class="tab-lbl-s">IDSync · MPID Resolution</span></button>
+      <button type="button" class="tab-btn" data-tab="seg" role="tab"><span class="tab-lbl-m">Segment</span><span class="tab-lbl-s">Unify · Personas · Merge Rules</span></button>
+      <button type="button" class="tab-btn" data-tab="aws" role="tab"><span class="tab-lbl-m">CDP Agnostic · AWS</span><span class="tab-lbl-s">Entity Resolution · SageMaker</span></button>
+      <button type="button" class="tab-btn" data-tab="gcp" role="tab"><span class="tab-lbl-m">CDP Agnostic · GCP</span><span class="tab-lbl-s">BigQuery ML · Vertex AI</span></button>
     </div>
+    <div class="tab-body">
+
+      <!-- MPARTICLE -->
+      <div class="tab-panel active" id="tp-mp" role="tabpanel">
+        <div class="scen-layout">
+          <div class="scen-canvas-wrap">
+            <div class="scen-canvas-hd">
+              <span class="scen-canvas-title">mParticle · IDSync Flow</span>
+              <span class="live-badge"><span class="live-dot"></span>Live Simulation</span>
+            </div>
+            <canvas class="scen-canvas" id="cv-mp" width="600" height="340"></canvas>
+          </div>
+          <div class="d-cards">
+            <div class="d-card">
+              <div class="d-card-title">IDSync Configuration</div>
+              <ul class="d-list">
+                <li><strong>Strategy:</strong> "Default" for known users; "Do Not Copy" for anonymous→known to prevent profile pollution</li>
+                <li><strong>Priority Order:</strong> customerid → email → phone → IDFA/GAID → device_stamp</li>
+                <li><strong>Known Threshold:</strong> ≥1 deterministic ID required before profile merge fires</li>
+                <li><strong>API Calls:</strong> <code>identify()</code> on login; <code>login()</code> on new session; never <code>modify()</code> without known anchor</li>
+                <li><strong>Alias Limit:</strong> Max 5 aliases per MPID — prevents runaway merge chains</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Collision Prevention</div>
+              <ul class="d-list">
+                <li><strong>Email Immutability:</strong> Email is primary — cannot be replaced by device signal alone</li>
+                <li><strong>Shared Device Flag:</strong> >3 distinct user-agents on same GAID within 7 days → demote device weight</li>
+                <li><strong>Data Master:</strong> Schema validation blocks non-conforming identity objects at ingest</li>
+                <li><strong>Zero-Copy:</strong> Direct Snowflake/BigQuery write. No data duplication. Row-level security per tenant</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Performance Benchmarks</div>
+              <div class="m-row">
+                <div class="m-box"><span class="m-val">97%</span><span class="m-key">Match Rate</span></div>
+                <div class="m-box"><span class="m-val">&lt;50ms</span><span class="m-key">IDSync Latency</span></div>
+                <div class="m-box"><span class="m-val">99.9%</span><span class="m-key">Uptime SLA</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEGMENT -->
+      <div class="tab-panel" id="tp-seg" role="tabpanel">
+        <div class="scen-layout">
+          <div class="scen-canvas-wrap">
+            <div class="scen-canvas-hd">
+              <span class="scen-canvas-title">Segment · Unify Identity Graph</span>
+              <span class="live-badge"><span class="live-dot"></span>Live Simulation</span>
+            </div>
+            <canvas class="scen-canvas" id="cv-seg" width="600" height="340"></canvas>
+          </div>
+          <div class="d-cards">
+            <div class="d-card">
+              <div class="d-card-title">Merge Rules Configuration</div>
+              <ul class="d-list">
+                <li><strong>Rule 1 — Email Equality:</strong> traits.email match across two profiles → deterministic merge</li>
+                <li><strong>Rule 2 — Phone Equality:</strong> traits.phone in E.164 → merge with P2 priority flag</li>
+                <li><strong>Rule 3 — Anon→Known Bridge:</strong> anonymous_id + user_id via identify() call merges history into known profile</li>
+                <li><strong>⚠ No Native Probabilistic:</strong> Household signal linkage requires external enrichment (LiveRamp, Experian) via Reverse ETL</li>
+                <li><strong>Postcode P1:</strong> Implemented as computed trait: LEFT(postcode, 4) with manual match logic</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Segment-Specific Collision Risks</div>
+              <ul class="d-list">
+                <li><strong>Shared Email:</strong> Family on same email — require email + phone combo, not email alone</li>
+                <li><strong>Session Hijack:</strong> anonymousId TTL must be session-only, not device-persistent on shared devices</li>
+                <li><strong>Alias Loop:</strong> Circular chain A→B→C→A. Enforce max-depth=3; detect via graph cycle check</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Performance Benchmarks</div>
+              <div class="m-row">
+                <div class="m-box"><span class="m-val">94%</span><span class="m-key">Match Rate</span></div>
+                <div class="m-box"><span class="m-val">~200ms</span><span class="m-key">Profile Sync</span></div>
+                <div class="m-box"><span class="m-val">99.5%</span><span class="m-key">Uptime SLA</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AWS -->
+      <div class="tab-panel" id="tp-aws" role="tabpanel">
+        <div class="scen-layout">
+          <div class="scen-canvas-wrap">
+            <div class="scen-canvas-hd">
+              <span class="scen-canvas-title">AWS · Entity Resolution Pipeline</span>
+              <span class="live-badge"><span class="live-dot"></span>Live Simulation</span>
+            </div>
+            <canvas class="scen-canvas" id="cv-aws" width="600" height="340"></canvas>
+          </div>
+          <div class="d-cards">
+            <div class="d-card">
+              <div class="d-card-title">AWS Entity Resolution Setup</div>
+              <ul class="d-list">
+                <li><strong>Matching Workflow:</strong> Rule-based: email (exact) + phone (Levenshtein ≤1) + postcode_prefix (exact)</li>
+                <li><strong>ML Matching:</strong> AWS Entity Resolution ML provider for probabilistic device-level matching (GAID/IDFA → email bridging)</li>
+                <li><strong>Schema Mapping:</strong> All source schemas mapped to canonical identity schema in Glue Data Catalog before Entity Resolution</li>
+                <li><strong>Consent Store:</strong> DynamoDB table: user_id → consent_vector. All matching jobs query consent before resolving</li>
+                <li><strong>UK GDPR:</strong> PII at-rest encrypted with KMS. S3 Object Lambda redacts email/phone for non-authorised access</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">AWS Governance Stack</div>
+              <ul class="d-list">
+                <li><strong>Macie:</strong> Detects PII in S3 landing zones. Alerts on new unclassified data</li>
+                <li><strong>CloudTrail:</strong> Audits all Entity Resolution API calls with full request context</li>
+                <li><strong>Lake Formation:</strong> Column/row-level access control on identity datasets</li>
+                <li><strong>DynamoDB:</strong> Sub-10ms profile reads for real-time activation. Global ID as partition key</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Performance Benchmarks</div>
+              <div class="m-row">
+                <div class="m-box"><span class="m-val">96%</span><span class="m-key">Match Rate</span></div>
+                <div class="m-box"><span class="m-val">&lt;10ms</span><span class="m-key">DynamoDB Read</span></div>
+                <div class="m-box"><span class="m-val">∞</span><span class="m-key">Scale</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GCP -->
+      <div class="tab-panel" id="tp-gcp" role="tabpanel">
+        <div class="scen-layout">
+          <div class="scen-canvas-wrap">
+            <div class="scen-canvas-hd">
+              <span class="scen-canvas-title">GCP · BigQuery ML Identity Graph</span>
+              <span class="live-badge"><span class="live-dot"></span>Live Simulation</span>
+            </div>
+            <canvas class="scen-canvas" id="cv-gcp" width="600" height="340"></canvas>
+          </div>
+          <div class="d-cards">
+            <div class="d-card">
+              <div class="d-card-title">GCP Identity Resolution Design</div>
+              <ul class="d-list">
+                <li><strong>BigQuery Graph:</strong> Recursive CTEs traverse identity graph edges. MERGE statements for deterministic unification</li>
+                <li><strong>BQML Fuzzy Match:</strong> Classification model trained on email-pair features: Jaro-Winkler, domain match, timestamp delta</li>
+                <li><strong>Vertex Feature Store:</strong> Online: sub-10ms profile API. Offline: batch scoring for audience segmentation</li>
+                <li><strong>Postcode P1:</strong> SUBSTR(postcode,1,4) as BigQuery clustering column. Joined with Experian Mosaic geodata</li>
+                <li><strong>Privacy:</strong> Cloud DLP with custom infoType for UK postcodes. CMEK for all BigQuery PII datasets</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">GCP Governance Stack</div>
+              <ul class="d-list">
+                <li><strong>Dataplex:</strong> Identity data quality rules and lineage tracking across BigQuery gold layer</li>
+                <li><strong>Cloud DLP:</strong> Scans and de-identifies PII in Pub/Sub streams before BigQuery landing</li>
+                <li><strong>VPC-SC:</strong> Service Controls prevent data exfiltration from identity datasets</li>
+                <li><strong>ADH:</strong> Google Ads Data Hub for privacy-safe audience activation without raw PII transfer</li>
+              </ul>
+            </div>
+            <div class="d-card">
+              <div class="d-card-title">Performance Benchmarks</div>
+              <div class="m-row">
+                <div class="m-box"><span class="m-val">98%</span><span class="m-key">Match Rate</span></div>
+                <div class="m-box"><span class="m-val">&lt;15ms</span><span class="m-key">Feature Serve</span></div>
+                <div class="m-box"><span class="m-val">Serverless</span><span class="m-key">Infra Model</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /tab-body -->
   </div>
 
-  <!-- SEGMENT TAB -->
-  <div class="tab-panel" id="tab-segment">
-    <div class="scenario-layout">
-      <div class="scenario-arch">
-        <div class="arch-title">Segment · Identity Merge Architecture <span class="live-indicator" style="float:right"><span class="live-dot"></span>Unify API</span></div>
-        <div class="arch-flow">
-          <div class="arch-node">
-            <div class="node-icon">📡</div>
-            <div class="node-text">
-              <span class="node-name">Source Collection — Analytics.js, iOS, Server</span>
-              <div class="node-desc">Segment Analytics.js tracks anonymous visitors. Server-side sources send known user events.</div>
-            </div>
-            <span class="node-tag tag-ingest">Ingest</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔗</div>
-            <div class="node-text">
-              <span class="node-name">Identity Rules Engine (Unify)</span>
-              <div class="node-desc">Configure merge rules: email match → merge; anonymous_id + email match → merge. Deterministic-first, then probabilistic via Personas.</div>
-            </div>
-            <span class="node-tag tag-resolve">Resolve</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">👤</div>
-            <div class="node-text">
-              <span class="node-name">Canonical Profile (Segment ID / User ID)</span>
-              <div class="node-desc">Unified profile with merged traits. Note: Segment does NOT support probabilistic matching natively — use 3rd-party enrichment (Clearbit, LiveRamp) for that.</div>
-            </div>
-            <span class="node-tag tag-stitch">Stitch</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">📊</div>
-            <div class="node-text">
-              <span class="node-name">Segment Profile API + Warehouses</span>
-              <div class="node-desc">Profiles synced to Snowflake or BigQuery via Reverse ETL. Segment ID as the canonical join key across all downstream tools.</div>
-            </div>
-            <span class="node-tag tag-store">Store</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🎯</div>
-            <div class="node-text">
-              <span class="node-name">Twilio Engage — Audience + Journey Activation</span>
-              <div class="node-desc">Build computed traits and audiences in Engage. Push to Braze, Salesforce Marketing Cloud, Google Ads, Meta via native destinations.</div>
-            </div>
-            <span class="node-tag tag-activate">Activate</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">📋</div>
-            <div class="node-text">
-              <span class="node-name">Segment Privacy Portal + Audit Trail</span>
-              <div class="node-desc">GDPR DSR requests processed via Privacy Portal. Deletion propagated to all connected destinations. Merge events logged in workspace audit log.</div>
-            </div>
-            <span class="node-tag tag-govern">Govern</span>
-          </div>
-        </div>
-      </div>
-      <div class="scenario-details">
-        <div class="detail-card">
-          <div class="detail-card-title">Segment Merge Rules Configuration</div>
-          <ul class="detail-list">
-            <li><strong>Rule 1 — Email Equality:</strong> If <code>traits.email</code> matches across two profiles → merge immediately (deterministic)</li>
-            <li><strong>Rule 2 — Phone Equality:</strong> <code>traits.phone</code> in E.164 format matches → merge with P2 priority flag</li>
-            <li><strong>Rule 3 — Anonymous→Known Bridge:</strong> <code>anonymous_id</code> linked to <code>user_id</code> via <code>identify()</code> call merges anonymous history into known profile</li>
-            <li><strong>⚠️ Critical:</strong> Segment has no native probabilistic matching — household signal linkage requires external resolution (LiveRamp, Experian Mosaic) fed back via Reverse ETL</li>
-            <li><strong>Postcode P1 Matching:</strong> Must be implemented as custom computed trait: <code>postcode_prefix = LEFT(postcode, 4)</code> with manual match logic</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Segment-Specific Collision Risks</div>
-          <ul class="detail-list">
-            <li><strong>Shared Email Collision:</strong> Family members using same email address. Mitigate: require email + phone combo for merge; not email alone</li>
-            <li><strong>Session Hijack Pattern:</strong> Anonymous ID re-use on shared devices. Set <code>anonymousId</code> TTL to session-only, not device-persistent</li>
-            <li><strong>Alias Loop:</strong> Circular alias chain A→B→C→A. Enforce max-depth=3 in merge graph; detect via graph cycle check</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Key Performance Metrics</div>
-          <div class="metric-row">
-            <div class="metric"><span class="metric-val">94%</span><span class="metric-key">Match Rate</span></div>
-            <div class="metric"><span class="metric-val">~200ms</span><span class="metric-key">Profile Sync</span></div>
-            <div class="metric"><span class="metric-val">99.5%</span><span class="metric-key">SLA Uptime</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- AWS TAB -->
-  <div class="tab-panel" id="tab-aws">
-    <div class="scenario-layout">
-      <div class="scenario-arch">
-        <div class="arch-title">CDP Agnostic · AWS <span class="live-indicator" style="float:right"><span class="live-dot"></span>Entity Resolution</span></div>
-        <div class="arch-flow">
-          <div class="arch-node">
-            <div class="node-icon">🚀</div>
-            <div class="node-text">
-              <span class="node-name">Kinesis Data Streams + S3 Landing Zone</span>
-              <div class="node-desc">Real-time events via Kinesis Firehose. Batch files (CRM, offline) land in S3 partitioned by source/date.</div>
-            </div>
-            <span class="node-tag tag-ingest">Ingest</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔎</div>
-            <div class="node-text">
-              <span class="node-name">AWS Entity Resolution — Matching Workflow</span>
-              <div class="node-desc">Configure matching rules with provider (LiveRamp, TransUnion). Rule-based + ML-based matching. Deduplication across schemas.</div>
-            </div>
-            <span class="node-tag tag-resolve">Resolve</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🏗️</div>
-            <div class="node-text">
-              <span class="node-name">AWS Glue + SageMaker Feature Store</span>
-              <div class="node-desc">ETL transforms and feature engineering in Glue. SageMaker Feature Store holds resolved identity features for ML models.</div>
-            </div>
-            <span class="node-tag tag-stitch">Stitch</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🗃️</div>
-            <div class="node-text">
-              <span class="node-name">Redshift + DynamoDB Profile Store</span>
-              <div class="node-desc">Redshift for analytics profile warehouse. DynamoDB for real-time profile API (sub-10ms reads). Global ID as partition key.</div>
-            </div>
-            <span class="node-tag tag-store">Store</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">⚡</div>
-            <div class="node-text">
-              <span class="node-name">Amazon Personalize + DSP Connectors</span>
-              <div class="node-desc">Real-time personalisation via Amazon Personalize API. Audience push to AMC (Amazon Marketing Cloud) and external DSPs.</div>
-            </div>
-            <span class="node-tag tag-activate">Activate</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🛡️</div>
-            <div class="node-text">
-              <span class="node-name">AWS Macie + CloudTrail + Lake Formation</span>
-              <div class="node-desc">Macie detects PII in S3. CloudTrail audits all identity resolution API calls. Lake Formation enforces column/row-level access control on identity data.</div>
-            </div>
-            <span class="node-tag tag-govern">Govern</span>
-          </div>
-        </div>
-      </div>
-      <div class="scenario-details">
-        <div class="detail-card">
-          <div class="detail-card-title">AWS Entity Resolution Configuration</div>
-          <ul class="detail-list">
-            <li><strong>Matching Workflow:</strong> Rule-based match on email (exact) + phone (fuzzy, Levenshtein ≤1) + postcode_prefix (exact)</li>
-            <li><strong>ML Matching:</strong> Enable AWS Entity Resolution ML provider for probabilistic device-level matching (GAID/IDFA → email bridging)</li>
-            <li><strong>Schema Mapping:</strong> Map all source schemas to canonical identity schema in Glue Data Catalog before Entity Resolution runs</li>
-            <li><strong>Consent Store:</strong> DynamoDB table with user_id → consent_vector. All matching jobs query consent before resolving</li>
-            <li><strong>UK GDPR:</strong> All PII at rest encrypted with KMS. S3 Object Lambda redacts email/phone before non-authorised access</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Key Performance Metrics</div>
-          <div class="metric-row">
-            <div class="metric"><span class="metric-val">96%</span><span class="metric-key">Match Rate</span></div>
-            <div class="metric"><span class="metric-val">&lt;10ms</span><span class="metric-key">DynamoDB Read</span></div>
-            <div class="metric"><span class="metric-val">Infinite</span><span class="metric-key">Scale</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- GCP TAB -->
-  <div class="tab-panel" id="tab-gcp">
-    <div class="scenario-layout">
-      <div class="scenario-arch">
-        <div class="arch-title">CDP Agnostic · GCP <span class="live-indicator" style="float:right"><span class="live-dot"></span>BigQuery ML</span></div>
-        <div class="arch-flow">
-          <div class="arch-node">
-            <div class="node-icon">🌊</div>
-            <div class="node-text">
-              <span class="node-name">Pub/Sub + Dataflow — Event Streaming</span>
-              <div class="node-desc">Real-time events ingested via Pub/Sub topics. Dataflow pipelines normalise, validate and route to BigQuery streaming inserts.</div>
-            </div>
-            <span class="node-tag tag-ingest">Ingest</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🧩</div>
-            <div class="node-text">
-              <span class="node-name">BigQuery ML — Identity Matching Models</span>
-              <div class="node-desc">Custom SQL + BQML models for fuzzy email matching, phone normalisation, and postcode clustering. Graph-based entity resolution in BigQuery.</div>
-            </div>
-            <span class="node-tag tag-resolve">Resolve</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔮</div>
-            <div class="node-text">
-              <span class="node-name">Vertex AI Feature Store — Identity Graph</span>
-              <div class="node-desc">Resolved identity graph stored as Vertex AI Feature Store entities. Online serving for real-time profile lookups. Offline batch for analytics.</div>
-            </div>
-            <span class="node-tag tag-stitch">Stitch</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">📦</div>
-            <div class="node-text">
-              <span class="node-name">BigQuery Gold Layer — Unified Profile Table</span>
-              <div class="node-desc">Partitioned by date, clustered by identity_tier and postcode_prefix. Spanner for transactional identity record management.</div>
-            </div>
-            <span class="node-tag tag-store">Store</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🎪</div>
-            <div class="node-text">
-              <span class="node-name">Google Ads Data Hub + GA4 Export</span>
-              <div class="node-desc">ADH for privacy-safe audience activation. GA4 BigQuery export joined with identity graph for enhanced measurement. DV360 audience push.</div>
-            </div>
-            <span class="node-tag tag-activate">Activate</span>
-          </div>
-          <div class="arch-connector"></div>
-          <div class="arch-node">
-            <div class="node-icon">🔒</div>
-            <div class="node-text">
-              <span class="node-name">Dataplex + Cloud DLP + VPC-SC</span>
-              <div class="node-desc">Dataplex governs identity data quality and lineage. Cloud DLP scans and de-identifies PII. VPC Service Controls prevent data exfiltration.</div>
-            </div>
-            <span class="node-tag tag-govern">Govern</span>
-          </div>
-        </div>
-      </div>
-      <div class="scenario-details">
-        <div class="detail-card">
-          <div class="detail-card-title">GCP Identity Resolution Design</div>
-          <ul class="detail-list">
-            <li><strong>BigQuery Identity Graph:</strong> Use recursive CTEs to traverse identity graph edges. <code>MERGE</code> statements for deterministic profile unification</li>
-            <li><strong>BQML Fuzzy Match:</strong> Train classification model on email-pair features (Jaro-Winkler distance, domain match, timestamp delta) to score match probability</li>
-            <li><strong>Vertex Feature Store:</strong> Online store for sub-10ms profile API. Offline store feeds batch scoring for audience segmentation</li>
-            <li><strong>Postcode P1:</strong> <code>SUBSTR(postcode, 1, 4)</code> as clustering column in BigQuery. Join with Experian Mosaic geodata for household enrichment</li>
-            <li><strong>Privacy:</strong> Cloud DLP with custom infoType for UK postcodes and phone numbers. CMEK for all BigQuery datasets containing PII</li>
-          </ul>
-        </div>
-        <div class="detail-card">
-          <div class="detail-card-title">Key Performance Metrics</div>
-          <div class="metric-row">
-            <div class="metric"><span class="metric-val">98%</span><span class="metric-key">Match Rate</span></div>
-            <div class="metric"><span class="metric-val">&lt;15ms</span><span class="metric-key">Feature Serve</span></div>
-            <div class="metric"><span class="metric-val">Serverless</span><span class="metric-key">Infra Model</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- COMPARISON TABLE -->
-  <div class="reveal" style="margin-top:3rem; background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:2rem;">
-    <div class="detail-card-title" style="font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--cyan); margin-bottom:1rem; display:flex; align-items:center; gap:0.5rem;"><span style="width:4px;height:4px;background:var(--cyan);border-radius:50%;display:inline-block;"></span>Scenario Comparison Matrix</div>
-    <table class="compare-table">
+  <!-- COMPARE TABLE -->
+  <div class="cmp-wrap reveal" style="margin-top:3rem;">
+    <div class="cmp-hd"><div class="cmp-hd-t">// scenario_comparison_matrix</div></div>
+    <table class="cmp-table">
       <thead>
         <tr>
           <th>Capability</th>
-          <th><span class="tag-vendor tag-mp">mParticle</span></th>
-          <th><span class="tag-vendor tag-seg">Segment</span></th>
-          <th><span class="tag-vendor tag-aws">AWS CDP</span></th>
-          <th><span class="tag-vendor tag-gcp">GCP CDP</span></th>
+          <th><span class="vtag vt-mp">mParticle</span></th>
+          <th><span class="vtag vt-seg">Segment</span></th>
+          <th><span class="vtag vt-aws">AWS CDP</span></th>
+          <th><span class="vtag vt-gcp">GCP CDP</span></th>
         </tr>
       </thead>
       <tbody>
-        <tr><td>Deterministic Match (Email/Phone)</td><td class="check">✓ Native IDSync</td><td class="check">✓ Merge Rules</td><td class="check">✓ Entity Resolution</td><td class="check">✓ BQML + SQL</td></tr>
-        <tr><td>Probabilistic / ML Match</td><td class="check">✓ Via partner</td><td class="cross">✗ Not native</td><td class="check">✓ Native ML</td><td class="check">✓ Vertex AI</td></tr>
-        <tr><td>Household Graphing</td><td class="partial">△ Via enrichment</td><td class="partial">△ Via enrichment</td><td class="check">✓ Entity Resolution</td><td class="check">✓ BigQuery graph</td></tr>
-        <tr><td>Real-time Resolution (&lt;100ms)</td><td class="check">✓ &lt;50ms</td><td class="partial">△ ~200ms</td><td class="check">✓ DynamoDB</td><td class="check">✓ Vertex FS</td></tr>
-        <tr><td>Zero-Copy / No Data Movement</td><td class="check">✓ Native</td><td class="cross">✗ Copies data</td><td class="partial">△ Via Lake Formation</td><td class="partial">△ Via Dataplex</td></tr>
-        <tr><td>UK GDPR / DSR Support</td><td class="check">✓ MPID purge</td><td class="check">✓ Privacy Portal</td><td class="partial">△ Manual workflow</td><td class="partial">△ Manual workflow</td></tr>
-        <tr><td>Identity Audit Log</td><td class="check">✓ Data Master</td><td class="check">✓ Audit Log</td><td class="check">✓ CloudTrail</td><td class="check">✓ Dataplex</td></tr>
-        <tr><td>Collision Recovery Tooling</td><td class="check">✓ Split API</td><td class="partial">△ Manual unmerge</td><td class="partial">△ Custom workflow</td><td class="partial">△ Custom workflow</td></tr>
+        <tr><td>Deterministic Match (Email/Phone)</td><td class="ok">✓ Native IDSync</td><td class="ok">✓ Merge Rules</td><td class="ok">✓ Entity Resolution</td><td class="ok">✓ BQML + SQL</td></tr>
+        <tr><td>Probabilistic / ML Match</td><td class="ok">✓ Via partner</td><td class="no">✗ Not native</td><td class="ok">✓ Native ML</td><td class="ok">✓ Vertex AI</td></tr>
+        <tr><td>Household Graph Support</td><td class="par">△ Via enrichment</td><td class="par">△ Via enrichment</td><td class="ok">✓ Entity Resolution</td><td class="ok">✓ BigQuery graph</td></tr>
+        <tr><td>Real-time Resolution (&lt;100ms)</td><td class="ok">✓ &lt;50ms</td><td class="par">△ ~200ms</td><td class="ok">✓ DynamoDB</td><td class="ok">✓ Vertex FS</td></tr>
+        <tr><td>Zero-Copy / No Data Movement</td><td class="ok">✓ Native</td><td class="no">✗ Copies data</td><td class="par">△ Lake Formation</td><td class="par">△ Dataplex</td></tr>
+        <tr><td>UK GDPR / DSR Support</td><td class="ok">✓ MPID purge</td><td class="ok">✓ Privacy Portal</td><td class="par">△ Manual workflow</td><td class="par">△ Manual workflow</td></tr>
+        <tr><td>Collision Recovery Tooling</td><td class="ok">✓ Split API</td><td class="par">△ Manual unmerge</td><td class="par">△ Custom workflow</td><td class="par">△ Custom workflow</td></tr>
       </tbody>
     </table>
   </div>
 </section>
 
-<div class="divider"></div>
+<div class="div-line"></div>
 
-<!-- IDENTITY COLLISION -->
-<section id="collision">
-  <div class="section-header reveal">
-    <div class="section-num">03</div>
-    <div class="section-title-block">
-      <div class="section-label">Risk Management</div>
-      <div class="section-title">Identity <em>Collision</em> Scenarios & Strategies</div>
+<!-- S3: COLLISION -->
+<section id="section-collision">
+  <div class="sec-hd reveal">
+    <div class="sec-n">03</div>
+    <div class="sec-tb">
+      <div class="sec-eyebrow">// collision_risk_matrix</div>
+      <div class="sec-title">Identity <em>Collision</em> Scenarios & Prevention</div>
     </div>
   </div>
 
-  <div class="collision-hero reveal">
+  <div class="coll-banner reveal">
     <div>
-      <div class="section-label" style="margin-bottom:1rem;">What Is Identity Collision?</div>
-      <p style="font-size:0.8rem; line-height:1.8; color:var(--text-muted); margin-bottom:1rem;">
-        Identity collision occurs when two or more distinct real-world individuals are incorrectly merged into a single profile — or when a single person's identity is fragmented across multiple incorrect profiles. Both directions cause significant downstream harm: wrong personalisation, regulatory risk, and corrupted audience data.
-      </p>
-      <p style="font-size:0.75rem; color:var(--text-dim); line-height:1.6;">
-        Root causes span shared devices, data entry errors, system migration bugs, aggressive probabilistic matching thresholds, and missing consent signals.
-      </p>
+      <div class="sec-eyebrow" style="margin-bottom:.8rem;">What Is Identity Collision?</div>
+      <p class="coll-intro-t">Identity collision occurs when two or more distinct real-world individuals are incorrectly merged into a single profile — or when one person's identity fragments across multiple conflicting profiles. Both directions cause significant downstream harm: wrong personalisation, regulatory exposure, and corrupted audience data.</p>
+      <p class="coll-intro-s">Root causes span shared devices, data entry errors, migration bugs, aggressive probabilistic thresholds, and missing or stale consent signals.</p>
     </div>
-    <div style="display:flex; flex-direction:column; gap:1rem;">
-      <div style="text-align:center; padding:1.5rem; background:rgba(255,69,96,0.05); border:1px solid rgba(255,69,96,0.15); border-radius:4px;">
-        <div style="font-family:var(--display); font-size:2rem; font-weight:800; color:var(--red);">False Merge</div>
-        <div style="font-size:0.65rem; color:var(--text-muted); margin-top:0.3rem;">Two people → One profile</div>
-      </div>
-      <div style="text-align:center; padding:1.5rem; background:rgba(245,166,35,0.05); border:1px solid rgba(245,166,35,0.15); border-radius:4px;">
-        <div style="font-family:var(--display); font-size:2rem; font-weight:800; color:var(--amber);">Fragmentation</div>
-        <div style="font-size:0.65rem; color:var(--text-muted); margin-top:0.3rem;">One person → Multiple profiles</div>
-      </div>
+    <div class="coll-types">
+      <div class="coll-type-pill merge"><div class="coll-type-name">False Merge</div><div class="coll-type-sub">Two people → One profile</div></div>
+      <div class="coll-type-pill frag"><div class="coll-type-name">Fragmentation</div><div class="coll-type-sub">One person → Many profiles</div></div>
     </div>
   </div>
 
-  <div class="collision-scenarios reveal">
-    <div class="collision-card">
-      <div class="collision-type">Collision Type 01</div>
-      <div class="collision-name">Shared Device / Household Bleed</div>
-      <div class="collision-desc">Multiple family members using the same device, resulting in their behavioural signals being merged into one MPID or Segment profile. Common in tablet-sharing households. P2 postcode signals amplify the mis-merge.</div>
-      <div class="risk-meter">
-        <span class="risk-label">Impact</span>
-        <div class="risk-bar"><div class="risk-fill" style="width:0%" data-width="90%"></div></div>
-        <span class="risk-val">Critical</span>
-      </div>
+  <div class="coll-grid reveal">
+    <div class="coll-card">
+      <div class="coll-cat">// type_01</div>
+      <div class="coll-name">Shared Device / Household Bleed</div>
+      <div class="coll-desc">Multiple family members on same device merge into one MPID or Segment profile. Common on tablets. P2 postcode signals amplify mis-merge risk in high-density UK postcodes.</div>
+      <div class="risk-row"><span class="risk-lbl">Impact</span><div class="risk-bar"><div class="risk-fill" data-w="90%"></div></div><span class="risk-val">Critical</span></div>
     </div>
-    <div class="collision-card">
-      <div class="collision-type">Collision Type 02</div>
-      <div class="collision-name">Email Alias / Shared Mailbox</div>
-      <div class="collision-desc">Corporate shared mailbox (info@company.com) or family alias being used by multiple individuals. Single email → multiple real users creates a superpowered erroneous profile with contradictory signals.</div>
-      <div class="risk-meter">
-        <span class="risk-label">Impact</span>
-        <div class="risk-bar"><div class="risk-fill" style="width:0%" data-width="85%"></div></div>
-        <span class="risk-val">High</span>
-      </div>
+    <div class="coll-card">
+      <div class="coll-cat">// type_02</div>
+      <div class="coll-name">Email Alias / Shared Mailbox</div>
+      <div class="coll-desc">Corporate shared mailbox (info@company.com) or family alias used by multiple individuals. Single email → multiple real users creates a contradictory superpowered erroneous profile.</div>
+      <div class="risk-row"><span class="risk-lbl">Impact</span><div class="risk-bar"><div class="risk-fill" data-w="85%"></div></div><span class="risk-val">High</span></div>
     </div>
-    <div class="collision-card">
-      <div class="collision-type">Collision Type 03</div>
-      <div class="collision-name">Probabilistic Threshold Overreach</div>
-      <div class="collision-desc">ML matching model exceeds safe confidence threshold, merging two different people with similar name, postcode prefix and approximate age. Particularly dangerous in high-density urban postcodes (SW1, EC1 etc.).</div>
-      <div class="risk-meter">
-        <span class="risk-label">Impact</span>
-        <div class="risk-bar"><div class="risk-fill" style="width:0%" data-width="78%"></div></div>
-        <span class="risk-val">High</span>
-      </div>
+    <div class="coll-card">
+      <div class="coll-cat">// type_03</div>
+      <div class="coll-name">Probabilistic Threshold Overreach</div>
+      <div class="coll-desc">ML model merges two different people with similar name, postcode prefix, and approximate age. Particularly dangerous in high-density urban postcodes (SW1, EC1, E1) with large population overlap.</div>
+      <div class="risk-row"><span class="risk-lbl">Impact</span><div class="risk-bar"><div class="risk-fill" data-w="78%"></div></div><span class="risk-val">High</span></div>
     </div>
-    <div class="collision-card">
-      <div class="collision-type">Collision Type 04</div>
-      <div class="collision-name">Migration / ETL Schema Mismatch</div>
-      <div class="collision-desc">During CDP migration (e.g., Adobe to Segment), legacy IDs mapped incorrectly to new canonical IDs due to null-handling or encoding differences. Mass collision event affecting thousands of profiles simultaneously.</div>
-      <div class="risk-meter">
-        <span class="risk-label">Impact</span>
-        <div class="risk-bar"><div class="risk-fill" style="width:0%" data-width="95%"></div></div>
-        <span class="risk-val">Catastrophic</span>
-      </div>
+    <div class="coll-card">
+      <div class="coll-cat">// type_04</div>
+      <div class="coll-name">Migration / ETL Schema Mismatch</div>
+      <div class="coll-desc">During CDP migration (e.g. Adobe → Segment), legacy IDs mapped incorrectly due to null-handling or encoding differences. Mass collision event affecting thousands of profiles simultaneously.</div>
+      <div class="risk-row"><span class="risk-lbl">Impact</span><div class="risk-bar"><div class="risk-fill" data-w="95%"></div></div><span class="risk-val">Catastrophic</span></div>
     </div>
   </div>
 
-  <!-- STRATEGY MATRIX -->
-  <div class="section-label reveal" style="margin-bottom:1.5rem;">Collision Prevention Strategies</div>
-  <div class="strategy-matrix reveal">
-    <div class="strategy-cell">
-      <div class="strategy-num">01</div>
-      <div class="strategy-name">Confidence Score Gating</div>
-      <div class="strategy-desc">Never merge profiles without a composite confidence score ≥75. Scores between 45–74 create a probabilistic link edge (not a merge). Scores &lt;45 remain fragmented with no link.</div>
-      <div class="strategy-when">Deploy: All scenarios. Especially GCP/AWS ML matching</div>
-    </div>
-    <div class="strategy-cell">
-      <div class="strategy-num">02</div>
-      <div class="strategy-name">Deterministic Anchor Locking</div>
-      <div class="strategy-desc">Email address is an immutable primary anchor. Device or IP signals alone can NEVER trigger a merge — they can only create a soft link requiring human or consent-based confirmation.</div>
-      <div class="strategy-when">Deploy: mParticle IDSync, Segment Merge Rules</div>
-    </div>
-    <div class="strategy-cell">
-      <div class="strategy-num">03</div>
-      <div class="strategy-name">Merge Rate Anomaly Detection</div>
-      <div class="strategy-desc">Monitor merge-events-per-minute as a real-time metric. If the rate exceeds 3× the 7-day rolling average, trigger an automated circuit breaker that halts new merges and pages the data team.</div>
-      <div class="strategy-when">Deploy: All scenarios. CloudWatch / Cloud Monitoring alerts</div>
-    </div>
-    <div class="strategy-cell">
-      <div class="strategy-num">04</div>
-      <div class="strategy-name">Shared Device Heuristics</div>
-      <div class="strategy-desc">Flag any device ID (GAID/IDFA) associated with >2 distinct email addresses within a 30-day window. Demote device signal weight to 0 for that device. Require explicit re-authentication.</div>
-      <div class="strategy-when">Deploy: mParticle Data Master, Segment event conditions</div>
-    </div>
-    <div class="strategy-cell">
-      <div class="strategy-num">05</div>
-      <div class="strategy-name">Golden Record Versioning</div>
-      <div class="strategy-desc">Every profile merge creates a new immutable version snapshot. Previous state is retained in append-only history table. Any merge can be point-in-time reverted to any prior version.</div>
-      <div class="strategy-when">Deploy: AWS DynamoDB versions, BigQuery time-travel, mParticle split API</div>
-    </div>
-    <div class="strategy-cell">
-      <div class="strategy-num">06</div>
-      <div class="strategy-name">Consent-Gated Identity Joins</div>
-      <div class="strategy-desc">No identity join occurs without a verifiable consent signal in the consent store. Household graph edges require granular consent for household targeting (separate from individual consent).</div>
-      <div class="strategy-when">Deploy: All scenarios. DynamoDB/Firestore consent vector per profile</div>
-    </div>
+  <div class="sec-eyebrow reveal" style="margin-bottom:1.5rem;">// prevention_strategies [ 6 controls ]</div>
+  <div class="strat-grid reveal">
+    <div class="strat-cell"><div class="strat-n">01</div><div class="strat-name">Confidence Score Gating</div><div class="strat-desc">Never merge without composite score ≥75. Scores 45–74 create a probabilistic link edge only. Below 45: fragment only, no link. Threshold tunable per vertical.</div><div class="strat-when">Deploy: All scenarios. Especially GCP/AWS ML matching</div></div>
+    <div class="strat-cell"><div class="strat-n">02</div><div class="strat-name">Deterministic Anchor Locking</div><div class="strat-desc">Email is an immutable primary anchor. Device or IP signals alone CANNOT trigger a merge — only a soft link requiring consent-based confirmation or human review.</div><div class="strat-when">Deploy: mParticle IDSync, Segment Merge Rules</div></div>
+    <div class="strat-cell"><div class="strat-n">03</div><div class="strat-name">Merge Rate Circuit Breaker</div><div class="strat-desc">Monitor merges/min as real-time metric. If rate exceeds 3× the 7-day rolling average, automated circuit breaker halts new merges and pages data team via PagerDuty.</div><div class="strat-when">Deploy: All scenarios. CloudWatch / Cloud Monitoring</div></div>
+    <div class="strat-cell"><div class="strat-n">04</div><div class="strat-name">Shared Device Heuristics</div><div class="strat-desc">Flag any device ID (GAID/IDFA) associated with >2 distinct email addresses within 30 days. Demote device signal weight to 0. Require explicit re-authentication to reinstate.</div><div class="strat-when">Deploy: mParticle Data Master, Segment event conditions</div></div>
+    <div class="strat-cell"><div class="strat-n">05</div><div class="strat-name">Golden Record Versioning</div><div class="strat-desc">Every profile merge creates an immutable version snapshot. Previous state retained in append-only history table. Any merge can be point-in-time reverted to any prior version.</div><div class="strat-when">Deploy: DynamoDB versions, BigQuery time-travel, mParticle Split API</div></div>
+    <div class="strat-cell"><div class="strat-n">06</div><div class="strat-name">Consent-Gated Identity Joins</div><div class="strat-desc">No identity join executes without a verifiable consent signal in the consent store. Household graph edges require granular household targeting consent — separate from individual consent.</div><div class="strat-when">Deploy: All scenarios. DynamoDB/Firestore consent vector per profile</div></div>
   </div>
 </section>
 
-<div class="divider"></div>
+<div class="div-line"></div>
 
-<!-- GOVERNANCE -->
-<section id="governance">
-  <div class="section-header reveal">
-    <div class="section-num">04</div>
-    <div class="section-title-block">
-      <div class="section-label">Controls & Recovery</div>
-      <div class="section-title">Governance Framework & <em>Recovery</em> Playbook</div>
+<!-- S4: GOVERNANCE -->
+<section id="section-governance" class="alt">
+  <div class="sec-hd reveal">
+    <div class="sec-n">04</div>
+    <div class="sec-tb">
+      <div class="sec-eyebrow">// governance_controls_v2</div>
+      <div class="sec-title">Governance Framework & <em>Recovery</em> Playbook</div>
     </div>
   </div>
 
-  <div class="governance-grid reveal">
+  <div class="gov-grid reveal">
     <div class="gov-panel">
-      <div class="gov-panel-header">
-        <div class="gov-icon cyan">🔍</div>
-        <div class="gov-panel-title">Detection Controls</div>
-      </div>
-      <div class="gov-panel-body">
-        <div class="gov-rule">
-          <span class="gov-rule-num">D1</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Real-Time Merge Rate Monitor</span>
-            <div class="gov-rule-detail">Alert if merges/min exceeds μ + 3σ over rolling 7-day window. Slack + PagerDuty integration. Automated circuit breaker at 5σ.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">D2</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Multi-Email Per Profile Flag</span>
-            <div class="gov-rule-detail">Alert if any single profile accumulates >3 distinct email addresses. Quarantine profile for manual review. Block downstream activation until resolved.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">D3</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Profile Trait Contradiction Score</span>
-            <div class="gov-rule-detail">Score profile for internally contradictory traits (e.g., age 22 + age 67 on same profile, gender flip, opposing location clusters). Flag if score >0.4.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">D4</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Daily Identity Health Dashboard</span>
-            <div class="gov-rule-detail">KPIs: match rate, fragment rate, collision flag rate, avg profile age, DSR completion rate. Weekly exec summary auto-generated.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">D5</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Downstream Activation Anomaly</span>
-            <div class="gov-rule-detail">Monitor audience size delta between runs. >±20% change in 24h triggers review. Catches bulk collision events that inflate/deflate segments.</div>
-          </div>
-        </div>
+      <div class="gov-ph"><div class="gov-ico">🔍</div><div class="gov-ph-t">Detection Controls</div></div>
+      <div class="gov-pb">
+        <div class="gov-rule"><span class="gov-rn">D1</span><div class="gov-rc"><span class="gov-rname">Real-Time Merge Rate Monitor</span><div class="gov-rdet">Alert if merges/min exceeds μ + 3σ over rolling 7-day window. Slack + PagerDuty. Automated circuit breaker at 5σ threshold.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">D2</span><div class="gov-rc"><span class="gov-rname">Multi-Email Per Profile Flag</span><div class="gov-rdet">Alert if any profile accumulates >3 distinct email addresses. Quarantine profile for manual review. Block downstream activation until resolved.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">D3</span><div class="gov-rc"><span class="gov-rname">Profile Trait Contradiction Score</span><div class="gov-rdet">Score profiles for internally contradictory traits (age 22 + age 67, gender flip, opposing location clusters). Flag if contradiction score >0.4.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">D4</span><div class="gov-rc"><span class="gov-rname">Daily Identity Health Dashboard</span><div class="gov-rdet">KPIs: match rate, fragment rate, collision flag rate, avg profile age, DSR completion rate. Weekly exec summary auto-generated to DPO + CTO.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">D5</span><div class="gov-rc"><span class="gov-rname">Audience Size Anomaly Detection</span><div class="gov-rdet">Monitor audience size delta between runs. >±20% change in 24h triggers review. Catches bulk collision events inflating or deflating segments.</div></div></div>
       </div>
     </div>
-
     <div class="gov-panel">
-      <div class="gov-panel-header">
-        <div class="gov-icon amber">⚠️</div>
-        <div class="gov-panel-title">Prevention Controls</div>
-      </div>
-      <div class="gov-panel-body">
-        <div class="gov-rule">
-          <span class="gov-rule-num">P1</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Identity Schema Validation at Ingest</span>
-            <div class="gov-rule-detail">All identity payloads validated against JSON Schema at API gateway. Reject events with malformed email (RFC 5322), non-E.164 phone, or invalid UK postcode pattern.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">P2</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Blocklist for Known Shared Identifiers</span>
-            <div class="gov-rule-detail">Maintain blocklist of shared mailboxes (info@, admin@, noreply@) and known test credentials. Blocked IDs cannot be merge anchors.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">P3</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Merge Approval Workflow (High-Risk)</span>
-            <div class="gov-rule-detail">Profiles above risk score threshold (e.g., celebrity names, VIP customers, high-value accounts) require human approval before any merge executes.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">P4</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Immutable Audit Log (Append-Only)</span>
-            <div class="gov-rule-detail">Every identity event (create, merge, split, delete) written to append-only audit table with: timestamp, operator, triggering signals, before/after state hash.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">P5</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Pre-Migration Dry Run Mandatory</span>
-            <div class="gov-rule-detail">All CDP migration or batch load jobs must execute a dry-run against 5% sample with collision report before full execution is permitted.</div>
-          </div>
-        </div>
+      <div class="gov-ph"><div class="gov-ico">⚠️</div><div class="gov-ph-t">Prevention Controls</div></div>
+      <div class="gov-pb">
+        <div class="gov-rule"><span class="gov-rn">P1</span><div class="gov-rc"><span class="gov-rname">Identity Schema Validation at Ingest</span><div class="gov-rdet">All identity payloads validated against JSON Schema. Reject malformed email (RFC 5322), non-E.164 phone, invalid UK postcode at API gateway level.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">P2</span><div class="gov-rc"><span class="gov-rname">Shared Identifier Blocklist</span><div class="gov-rdet">Maintain blocklist of shared mailboxes (info@, admin@, noreply@) and test credentials. Blocked IDs cannot serve as merge anchors.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">P3</span><div class="gov-rc"><span class="gov-rname">Merge Approval Workflow (High-Risk)</span><div class="gov-rdet">Profiles above risk score threshold (VIPs, high-value accounts, known public figures) require human approval before any merge executes.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">P4</span><div class="gov-rc"><span class="gov-rname">Immutable Audit Log (Append-Only)</span><div class="gov-rdet">Every identity event (create, merge, split, delete) written append-only with: timestamp, operator, triggering signals, before/after state hash.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">P5</span><div class="gov-rc"><span class="gov-rname">Pre-Migration Dry Run Mandatory</span><div class="gov-rdet">All CDP migration / batch load jobs must execute a dry-run against 5% sample with collision report before full execution is permitted.</div></div></div>
       </div>
     </div>
-
     <div class="gov-panel">
-      <div class="gov-panel-header">
-        <div class="gov-icon green">✅</div>
-        <div class="gov-panel-title">Recovery Controls</div>
-      </div>
-      <div class="gov-panel-body">
-        <div class="gov-rule">
-          <span class="gov-rule-num">R1</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Point-in-Time Profile Restoration</span>
-            <div class="gov-rule-detail">Use BigQuery time-travel (7 days) or mParticle split API to restore profile to pre-collision state. Target RTO &lt;4 hours for individual profiles; &lt;24h for bulk events.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">R2</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Collision Impact Scoping Query</span>
-            <div class="gov-rule-detail">Run standardised SQL query set against identity audit log to identify: collision start time, affected profile IDs, triggering signal, downstream systems that received bad data.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">R3</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Downstream Retraction Protocol</span>
-            <div class="gov-rule-detail">Automated job pushes corrected profile deltas to all activated destinations. Google Ads customer list update, Meta audience amendment, Braze profile correction — within 6h SLA.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">R4</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Affected User Notification Assessment</span>
-            <div class="gov-rule-detail">ICO 72-hour notification window assessment: determine if collision constitutes a data breach. Legal + DPO review triggered automatically for collisions >100 affected profiles.</div>
-          </div>
-        </div>
+      <div class="gov-ph"><div class="gov-ico">✅</div><div class="gov-ph-t">Recovery Controls</div></div>
+      <div class="gov-pb">
+        <div class="gov-rule"><span class="gov-rn">R1</span><div class="gov-rc"><span class="gov-rname">Point-in-Time Profile Restoration</span><div class="gov-rdet">BigQuery time-travel (7 days) or mParticle Split API to restore pre-collision state. RTO &lt;4h for individual profiles; &lt;24h for bulk events.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">R2</span><div class="gov-rc"><span class="gov-rname">Collision Impact Scoping Query</span><div class="gov-rdet">Standardised SQL query set against audit log identifies: start time, affected profile IDs, triggering signal, downstream systems that received bad data.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">R3</span><div class="gov-rc"><span class="gov-rname">Downstream Retraction Protocol</span><div class="gov-rdet">Automated job pushes corrected profile deltas to all activated destinations: Google Ads list update, Meta audience amendment, Braze correction — within 6h SLA.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">R4</span><div class="gov-rc"><span class="gov-rname">Affected User Notification Assessment</span><div class="gov-rdet">ICO 72-hour window assessment: determine if collision constitutes a data breach. Legal + DPO review triggered automatically for >100 affected profiles.</div></div></div>
       </div>
     </div>
-
     <div class="gov-panel">
-      <div class="gov-panel-header">
-        <div class="gov-icon red">🚨</div>
-        <div class="gov-panel-title">Regulatory & Compliance Controls</div>
-      </div>
-      <div class="gov-panel-body">
-        <div class="gov-rule">
-          <span class="gov-rule-num">C1</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">UK GDPR Article 5 Alignment</span>
-            <div class="gov-rule-detail">Identity resolution must be purpose-limited to stated consent. Household graph edges require granular "household targeting" consent — not bundled with individual consent.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">C2</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">DSR (Data Subject Request) SLA</span>
-            <div class="gov-rule-detail">30-day response SLA per UK GDPR. Identity system must propagate deletion/correction to all profile versions, all merge history records, and all downstream destinations.</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">C3</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">ICO Accountability Documentation</span>
-            <div class="gov-rule-detail">Data Processing Impact Assessment (DPIA) required for all probabilistic identity matching. Identity graph architecture must be documented in RoPA (Record of Processing Activities).</div>
-          </div>
-        </div>
-        <div class="gov-rule">
-          <span class="gov-rule-num">C4</span>
-          <div class="gov-rule-content">
-            <span class="gov-rule-name">Quarterly Identity Audit</span>
-            <div class="gov-rule-detail">Independent review of identity resolution rules, merge rates, collision history, and consent rates. Output: Identity Health Report shared with DPO and CTO.</div>
-          </div>
-        </div>
+      <div class="gov-ph"><div class="gov-ico">🏛️</div><div class="gov-ph-t">Regulatory & Compliance Controls</div></div>
+      <div class="gov-pb">
+        <div class="gov-rule"><span class="gov-rn">C1</span><div class="gov-rc"><span class="gov-rname">UK GDPR Article 5 Alignment</span><div class="gov-rdet">Identity resolution must be purpose-limited to stated consent. Household graph edges require granular "household targeting" consent — not bundled with individual consent.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">C2</span><div class="gov-rc"><span class="gov-rname">DSR Response SLA — 30 Days</span><div class="gov-rdet">Identity system must propagate deletion/correction to all profile versions, merge history, and all downstream destinations within UK GDPR 30-day window.</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">C3</span><div class="gov-rc"><span class="gov-rname">DPIA — Probabilistic Matching</span><div class="gov-rdet">Data Processing Impact Assessment required for all probabilistic identity matching. Identity graph architecture must be documented in RoPA (Record of Processing Activities).</div></div></div>
+        <div class="gov-rule"><span class="gov-rn">C4</span><div class="gov-rc"><span class="gov-rname">Quarterly Identity Audit</span><div class="gov-rdet">Independent review of identity rules, merge rates, collision history, and consent rates. Output: Identity Health Report shared with DPO and CTO quarterly.</div></div></div>
       </div>
     </div>
   </div>
 
-  <!-- INCIDENT RESPONSE PLAYBOOK -->
+  <!-- PLAYBOOK -->
   <div class="playbook reveal" style="margin-top:3rem;">
-    <div class="playbook-header">
-      <div class="playbook-title">Identity Collision Incident Response Playbook</div>
-      <div class="playbook-badge">P1 Incident Protocol</div>
+    <div class="pb-hd">
+      <div class="pb-t">Identity Collision · Incident Response Playbook</div>
+      <div class="pb-badge">P1 Incident Protocol</div>
     </div>
-    <div class="playbook-steps">
-      <div class="playbook-step">
-        <div class="step-phase">Phase 01 · T+0</div>
-        <div class="step-icon">🚨</div>
-        <div class="step-name">Detect & Alert</div>
-        <ul class="step-actions">
-          <li>Automated alert fires via CloudWatch / Cloud Monitoring</li>
-          <li>PagerDuty pages Data Engineering on-call</li>
-          <li>Auto-create incident ticket with affected metric snapshot</li>
-          <li>Slack #identity-incidents channel notified</li>
-          <li>Circuit breaker halts all new merges if rate anomaly</li>
-        </ul>
-      </div>
-      <div class="playbook-step">
-        <div class="step-phase">Phase 02 · T+30min</div>
-        <div class="step-icon">🔬</div>
-        <div class="step-name">Scope & Assess</div>
-        <ul class="step-actions">
-          <li>Run collision scoping SQL against audit log</li>
-          <li>Identify: start time, trigger signal, affected profile count</li>
-          <li>Determine which downstream systems received bad data</li>
-          <li>Classify: individual collision vs. bulk/systemic event</li>
-          <li>DPO notified if >100 profiles affected</li>
-        </ul>
-      </div>
-      <div class="playbook-step">
-        <div class="step-phase">Phase 03 · T+2hrs</div>
-        <div class="step-icon">🛑</div>
-        <div class="step-name">Contain</div>
-        <ul class="step-actions">
-          <li>Quarantine affected profiles: block activation</li>
-          <li>Pause audience syncs to ad platforms for affected segments</li>
-          <li>Roll back identity rules to last known-good config</li>
-          <li>Re-enable merge engine with tightened thresholds</li>
-          <li>Stakeholder status update issued</li>
-        </ul>
-      </div>
-      <div class="playbook-step">
-        <div class="step-phase">Phase 04 · T+6hrs</div>
-        <div class="step-icon">🔧</div>
-        <div class="step-name">Recover</div>
-        <ul class="step-actions">
-          <li>Execute point-in-time profile restoration</li>
-          <li>Validate restored profiles against ground-truth CRM</li>
-          <li>Push corrected deltas to all downstream destinations</li>
-          <li>Re-validate audience sizes post-recovery</li>
-          <li>Confirm DSR obligations met for affected users</li>
-        </ul>
-      </div>
-      <div class="playbook-step">
-        <div class="step-phase">Phase 05 · T+48hrs</div>
-        <div class="step-icon">📝</div>
-        <div class="step-name">Post-Mortem</div>
-        <ul class="step-actions">
-          <li>Root cause analysis document published</li>
-          <li>Identity rules and thresholds updated</li>
-          <li>DPIA updated if processing change required</li>
-          <li>ICO notification assessment completed (72hr window)</li>
-          <li>Prevention control backlog updated with new mitigations</li>
-        </ul>
-      </div>
+    <div class="pb-steps">
+      <div class="pb-step"><div class="pb-phase">Phase 01 · T+0</div><div class="pb-ico">🚨</div><div class="pb-name">Detect & Alert</div><ul class="pb-acts"><li>Alert fires via CloudWatch / Cloud Monitoring</li><li>PagerDuty pages Data Engineering on-call</li><li>Auto-create incident ticket with metric snapshot</li><li>Slack #identity-incidents notified</li><li>Circuit breaker halts merges if rate anomaly</li></ul></div>
+      <div class="pb-step"><div class="pb-phase">Phase 02 · T+30min</div><div class="pb-ico">🔬</div><div class="pb-name">Scope & Assess</div><ul class="pb-acts"><li>Run collision scoping SQL on audit log</li><li>Identify start time, trigger signal, profile count</li><li>Determine downstream systems with bad data</li><li>Classify: individual vs. bulk/systemic event</li><li>DPO notified if >100 profiles affected</li></ul></div>
+      <div class="pb-step"><div class="pb-phase">Phase 03 · T+2hrs</div><div class="pb-ico">🛑</div><div class="pb-name">Contain</div><ul class="pb-acts"><li>Quarantine affected profiles: block activation</li><li>Pause audience syncs for affected segments</li><li>Roll back identity rules to last-known-good</li><li>Re-enable merge engine with tighter thresholds</li><li>Stakeholder status update issued</li></ul></div>
+      <div class="pb-step"><div class="pb-phase">Phase 04 · T+6hrs</div><div class="pb-ico">🔧</div><div class="pb-name">Recover</div><ul class="pb-acts"><li>Execute point-in-time profile restoration</li><li>Validate restored profiles vs. ground-truth CRM</li><li>Push corrected deltas to all downstream destinations</li><li>Re-validate audience sizes post-recovery</li><li>Confirm DSR obligations met for affected users</li></ul></div>
+      <div class="pb-step"><div class="pb-phase">Phase 05 · T+48hrs</div><div class="pb-ico">📝</div><div class="pb-name">Post-Mortem</div><ul class="pb-acts"><li>Root cause analysis published</li><li>Identity rules + thresholds updated</li><li>DPIA updated if processing change required</li><li>ICO 72h notification assessment completed</li><li>Prevention control backlog updated</li></ul></div>
     </div>
   </div>
 </section>
 
 <footer>
-  <div class="footer-logo">IdentityOS · Enterprise Framework</div>
-  <div class="footer-copy">UK GDPR · ICO Compliant · v2.4 · CDP Strategy</div>
+  <div class="ft-brand"><div class="ft-logo">IR</div><div><div class="ft-t">Identity Resolution Framework · Enterprise CDP Advisory</div></div></div>
+  <div class="ft-copy">UK GDPR Compliant · ICO Aligned · v2.4 · Confidential</div>
 </footer>
 
 <script>
-// CUSTOM CURSOR
-const cursor = document.getElementById('cursor');
-const ring = document.getElementById('cursorRing');
-let mx=0, my=0, rx=0, ry=0;
+'use strict';
+
+// ── SCROLL WITHOUT HASH (fix iframe URL issue) ──
+function scrollTo_(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── CURSOR ──
+const cur = document.getElementById('cur');
+const curR = document.getElementById('cur-r');
+let mx = 0, my = 0, rx = 0, ry = 0;
 document.addEventListener('mousemove', e => {
   mx = e.clientX; my = e.clientY;
-  cursor.style.left = mx+'px'; cursor.style.top = my+'px';
+  cur.style.left = mx + 'px'; cur.style.top = my + 'px';
 });
-function animRing() {
-  rx += (mx - rx) * 0.15;
-  ry += (my - ry) * 0.15;
-  ring.style.left = rx+'px'; ring.style.top = ry+'px';
-  requestAnimationFrame(animRing);
-}
-animRing();
-document.querySelectorAll('a,button,.tab-btn,.signal-item,.arch-node,.collision-card,.household-card').forEach(el => {
-  el.addEventListener('mouseenter', () => {
-    cursor.style.width='20px'; cursor.style.height='20px';
-    ring.style.width='50px'; ring.style.height='50px';
-    ring.style.borderColor='rgba(0,200,255,0.8)';
-  });
-  el.addEventListener('mouseleave', () => {
-    cursor.style.width='12px'; cursor.style.height='12px';
-    ring.style.width='36px'; ring.style.height='36px';
-    ring.style.borderColor='rgba(0,200,255,0.5)';
-  });
+(function animR() {
+  rx += (mx - rx) * .14; ry += (my - ry) * .14;
+  curR.style.left = rx + 'px'; curR.style.top = ry + 'px';
+  requestAnimationFrame(animR);
+})();
+document.querySelectorAll('a,button,.sig-item,.hh-card,.coll-card,.strat-cell,.arch-node').forEach(el => {
+  el.addEventListener('mouseenter', () => { cur.style.width = '18px'; cur.style.height = '18px'; curR.style.width = '46px'; curR.style.height = '46px'; curR.style.borderColor = 'rgba(0,166,81,.9)'; });
+  el.addEventListener('mouseleave', () => { cur.style.width = '10px'; cur.style.height = '10px'; curR.style.width = '32px'; curR.style.height = '32px'; curR.style.borderColor = 'rgba(0,166,81,.5)'; });
 });
 
-// PARTICLE CANVAS
-const canvas = document.getElementById('hero-canvas');
-const ctx = canvas.getContext('2d');
-let W, H, particles=[], edges=[];
-function resize() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
-}
-resize();
-window.addEventListener('resize', resize);
-
-class Particle {
-  constructor() { this.reset(); }
-  reset() {
-    this.x = Math.random()*W;
-    this.y = Math.random()*H;
-    this.vx = (Math.random()-0.5)*0.4;
-    this.vy = (Math.random()-0.5)*0.4;
-    this.r = Math.random()*2.5+0.5;
-    this.alpha = Math.random()*0.8+0.2;
-    this.type = Math.random()<0.6?'cyan':'amber';
-    this.color = this.type==='cyan'?'0,200,255':'245,166,35';
-    this.pulse = Math.random()*Math.PI*2;
-    this.pulseSpeed = Math.random()*0.03+0.01;
-  }
-  update() {
-    this.x += this.vx;
-    this.y += this.vy;
-    this.pulse += this.pulseSpeed;
-    if(this.x<0||this.x>W||this.y<0||this.y>H) this.reset();
-  }
-  draw() {
-    const a = this.alpha*(0.7+0.3*Math.sin(this.pulse));
-    ctx.beginPath();
-    ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
-    ctx.fillStyle=`rgba(${this.color},${a})`;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(this.x,this.y,this.r*3,0,Math.PI*2);
-    ctx.fillStyle=`rgba(${this.color},${a*0.1})`;
-    ctx.fill();
-  }
-}
-
-for(let i=0;i<120;i++) particles.push(new Particle());
-
-function drawEdges() {
-  for(let i=0;i<particles.length;i++) {
-    for(let j=i+1;j<particles.length;j++) {
-      const dx=particles[i].x-particles[j].x;
-      const dy=particles[i].y-particles[j].y;
-      const d=Math.sqrt(dx*dx+dy*dy);
-      if(d<120) {
-        const a=(1-d/120)*0.3;
-        const col = particles[i].type===particles[j].type ? particles[i].color : '255,255,255';
-        ctx.beginPath();
-        ctx.moveTo(particles[i].x,particles[i].y);
-        ctx.lineTo(particles[j].x,particles[j].y);
-        ctx.strokeStyle=`rgba(${col},${a})`;
-        ctx.lineWidth=0.5;
-        ctx.stroke();
-      }
+// ── BACKGROUND PARTICLE CANVAS ──
+(function() {
+  const cv = document.getElementById('bg-canvas');
+  const cx = cv.getContext('2d');
+  let W, H, pts = [];
+  function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  resize(); window.addEventListener('resize', resize);
+  class Pt {
+    constructor() { this.reset(); }
+    reset() {
+      this.x = Math.random() * W; this.y = Math.random() * H;
+      this.vx = (Math.random() - .5) * .35; this.vy = (Math.random() - .5) * .35;
+      this.r = Math.random() * 1.8 + .4;
+      this.a = Math.random() * .7 + .3;
+      this.green = Math.random() < .7;
+      this.ph = Math.random() * Math.PI * 2;
+      this.ps = Math.random() * .025 + .008;
+    }
+    tick() {
+      this.x += this.vx; this.y += this.vy; this.ph += this.ps;
+      if (this.x < 0 || this.x > W || this.y < 0 || this.y > H) this.reset();
+    }
+    draw() {
+      const a = this.a * (.6 + .4 * Math.sin(this.ph));
+      const col = this.green ? `rgba(0,166,81,${a})` : `rgba(200,168,75,${a*.6})`;
+      cx.beginPath(); cx.arc(this.x, this.y, this.r, 0, Math.PI * 2); cx.fillStyle = col; cx.fill();
     }
   }
-}
+  for (let i = 0; i < 90; i++) pts.push(new Pt());
+  function frame() {
+    cx.clearRect(0, 0, W, H);
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 110) {
+          const a = (1 - d / 110) * .2;
+          cx.beginPath(); cx.moveTo(pts[i].x, pts[i].y); cx.lineTo(pts[j].x, pts[j].y);
+          cx.strokeStyle = `rgba(0,166,81,${a})`; cx.lineWidth = .5; cx.stroke();
+        }
+      }
+      pts[i].tick(); pts[i].draw();
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
 
-function animate() {
-  ctx.clearRect(0,0,W,H);
-  drawEdges();
-  particles.forEach(p => { p.update(); p.draw(); });
-  requestAnimationFrame(animate);
-}
-animate();
+// ── HERO DIAGRAM (animated identity graph) ──
+(function() {
+  const cv = document.getElementById('hero-diagram');
+  if (!cv) return;
+  const cx = cv.getContext('2d');
+  cv.width = 480; cv.height = 380;
+  const W = cv.width, H = cv.height;
 
-// TABS
+  const nodes = [
+    { id: 0, x: W*.5, y: H*.15, label: 'MPID · 7a3f9c', sub: 'Canonical Profile', type: 'master' },
+    { id: 1, x: W*.15, y: H*.42, label: '✉ Email', sub: 'sha256:a3f...', type: 'p1' },
+    { id: 2, x: W*.85, y: H*.42, label: '📞 Phone', sub: '+44 7XXX XXX', type: 'p1' },
+    { id: 3, x: W*.15, y: H*.72, label: '🏠 Postcode', sub: 'SW1A', type: 'p1' },
+    { id: 4, x: W*.5,  y: H*.55, label: '💳 CRM ID', sub: 'CRM-2847', type: 'p2' },
+    { id: 5, x: W*.85, y: H*.72, label: '📱 Sec Phone', sub: '+44 7YYY YYY', type: 'p2' },
+    { id: 6, x: W*.35, y: H*.88, label: '🤖 GAID', sub: 'decay:87d', type: 'p3' },
+    { id: 7, x: W*.65, y: H*.88, label: '🍎 IDFA', sub: 'ATT:granted', type: 'p3' },
+  ];
+
+  const edges = [
+    [0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[0,7],[1,3],[4,1]
+  ];
+
+  const nodeColors = {
+    master: { fill: '#00A651', stroke: '#5AC878', text: '#fff', glow: 'rgba(0,166,81,.6)' },
+    p1:     { fill: '#0C2240', stroke: '#00A651', text: '#EDF2F7', glow: 'rgba(0,166,81,.3)' },
+    p2:     { fill: '#0C2240', stroke: '#C8A84B', text: '#EDF2F7', glow: 'rgba(200,168,75,.3)' },
+    p3:     { fill: '#0C2240', stroke: '#4A9EDB', text: '#EDF2F7', glow: 'rgba(74,158,219,.3)' },
+  };
+
+  // Animated packets along edges
+  let packets = [];
+  edges.forEach(([a,b]) => {
+    packets.push({ from: a, to: b, t: Math.random(), speed: .003 + Math.random()*.004, dir: 1 });
+  });
+
+  let pulse = 0;
+  function drawRoundRect(cx, x, y, w, h, r) {
+    cx.beginPath();
+    cx.moveTo(x+r, y);
+    cx.lineTo(x+w-r, y); cx.arcTo(x+w,y,x+w,y+r,r);
+    cx.lineTo(x+w, y+h-r); cx.arcTo(x+w,y+h,x+w-r,y+h,r);
+    cx.lineTo(x+r, y+h); cx.arcTo(x,y+h,x,y+h-r,r);
+    cx.lineTo(x, y+r); cx.arcTo(x,y,x+r,y,r);
+    cx.closePath();
+  }
+
+  function frame() {
+    cx.clearRect(0,0,W,H);
+    pulse += .03;
+
+    // Draw edges
+    edges.forEach(([a,b]) => {
+      const na = nodes[a], nb = nodes[b];
+      const grad = cx.createLinearGradient(na.x, na.y, nb.x, nb.y);
+      const colA = a===0 ? 'rgba(0,166,81,.5)' : 'rgba(0,166,81,.15)';
+      const colB = b===0 ? 'rgba(0,166,81,.5)' : 'rgba(0,166,81,.15)';
+      grad.addColorStop(0, colA); grad.addColorStop(1, colB);
+      cx.beginPath(); cx.moveTo(na.x, na.y); cx.lineTo(nb.x, nb.y);
+      cx.strokeStyle = grad; cx.lineWidth = 1; cx.stroke();
+    });
+
+    // Draw packets
+    packets.forEach(pk => {
+      pk.t += pk.speed * pk.dir;
+      if (pk.t > 1) { pk.t = 1; pk.dir = -1; }
+      if (pk.t < 0) { pk.t = 0; pk.dir = 1; }
+      const na = nodes[pk.from], nb = nodes[pk.to];
+      const px = na.x + (nb.x - na.x) * pk.t;
+      const py = na.y + (nb.y - na.y) * pk.t;
+      cx.beginPath(); cx.arc(px, py, 3, 0, Math.PI*2);
+      cx.fillStyle = 'rgba(0,229,100,.9)'; cx.fill();
+      cx.beginPath(); cx.arc(px, py, 6, 0, Math.PI*2);
+      cx.fillStyle = 'rgba(0,229,100,.2)'; cx.fill();
+    });
+
+    // Draw nodes
+    nodes.forEach((n, i) => {
+      const c = nodeColors[n.type];
+      const nw = i===0 ? 120 : 90, nh = i===0 ? 38 : 34;
+      const nx = n.x - nw/2, ny = n.y - nh/2;
+
+      // Glow
+      if (i===0) {
+        const ps = 1 + .08 * Math.sin(pulse);
+        cx.save(); cx.translate(n.x, n.y); cx.scale(ps, ps);
+        cx.shadowColor = c.glow; cx.shadowBlur = 20;
+        drawRoundRect(cx, -nw/2, -nh/2, nw, nh, 4);
+        cx.fillStyle = c.fill; cx.fill();
+        cx.restore();
+      } else {
+        cx.shadowColor = c.glow; cx.shadowBlur = 10;
+        drawRoundRect(cx, nx, ny, nw, nh, 3);
+        cx.fillStyle = c.fill; cx.fill();
+        cx.strokeStyle = c.stroke; cx.lineWidth = 1.5; cx.stroke();
+        cx.shadowBlur = 0;
+      }
+
+      // Label
+      cx.fillStyle = c.text;
+      cx.font = i===0 ? `bold ${11}px IBM Plex Mono, monospace` : `${10}px IBM Plex Mono, monospace`;
+      cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(n.label, n.x, n.y - (i===0?0:5));
+      cx.font = `${9}px IBM Plex Sans, sans-serif`;
+      cx.fillStyle = i===0 ? 'rgba(255,255,255,.75)' : 'rgba(200,220,240,.5)';
+      if (i!==0) cx.fillText(n.sub, n.x, n.y + 8);
+    });
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+// ── TABS (completely isolated from navigation) ──
 document.querySelectorAll('.tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('tab-'+tab).classList.add('active');
+  btn.addEventListener('click', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const tab = this.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    this.classList.add('active');
+    document.getElementById('tp-' + tab).classList.add('active');
+    startScenarioAnim(tab);
+    return false;
   });
 });
 
-// SCROLL REVEAL
-const reveals = document.querySelectorAll('.reveal');
-const io = new IntersectionObserver((entries) => {
-  entries.forEach(e => {
-    if(e.isIntersecting) { e.target.classList.add('visible'); }
-  });
-}, { threshold: 0.1 });
-reveals.forEach(el => io.observe(el));
+// ── SCENARIO ANIMATED DIAGRAMS ──
+// All 4 start immediately on load using fixed 600px width.
+// display:none tabs return offsetWidth=0, so we never rely on offsetWidth.
+function startScenarioAnim(tab) { /* no-op — all anims already running */ }
 
-// COUNTER ANIMATION
-function animateCounters() {
+window.addEventListener('load', () => {
+  animMParticle(document.getElementById('cv-mp'));
+  animSegment(document.getElementById('cv-seg'));
+  animAWS(document.getElementById('cv-aws'));
+  animGCP(document.getElementById('cv-gcp'));
+});
+
+// Colors
+const G = '#00A651', GL = '#5AC878', GOLD = '#C8A84B', BLUE = '#4A9EDB', RED = '#D94F3D';
+const BG = '#112645', BG2 = '#0C1E35', TEXT = '#EDF2F7', TEXTM = '#7A9BB8';
+
+function animMParticle(cv) {
+  if (!cv) return;
+  const cx = cv.getContext('2d');
+  const W = 600, H = 340;
+  cv.width = W; cv.height = H;
+
+  const layers = [
+    { label: 'Web / iOS / Android SDK', icon: '📥', tag: 'INGEST', y: 40, color: GL },
+    { label: 'IDSync API Request', icon: '🔑', tag: 'RESOLVE', y: 110, color: G },
+    { label: 'MPID Resolution Engine', icon: '🧠', tag: 'STITCH', y: 180, color: GOLD },
+    { label: 'User Profile Store (Zero-Copy)', icon: '🗄️', tag: 'STORE', y: 250, color: BLUE },
+    { label: 'Audience Activation', icon: '📤', tag: 'ACTIVATE', y: 305, color: RED },
+  ];
+
+  // Packets flowing between layers
+  let pkts = [];
+  function spawnPkt() {
+    for (let i = 0; i < layers.length - 1; i++) {
+      pkts.push({ fromY: layers[i].y + 14, toY: layers[i+1].y - 14, t: 0, speed: .012 + Math.random()*.008, color: layers[i].color });
+    }
+  }
+  spawnPkt();
+  let tick = 0;
+
+  function frame() {
+    cx.clearRect(0, 0, W, H);
+
+    // Background grid
+    cx.strokeStyle = 'rgba(0,166,81,.05)'; cx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke(); }
+    for (let y = 0; y < H; y += 30) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+
+    // Draw layers
+    layers.forEach((l, i) => {
+      const lx = 60, lw = W - 120, lh = 28;
+      const ly = l.y;
+      // Glow bg
+      cx.shadowColor = l.color + '44'; cx.shadowBlur = 12;
+      cx.fillStyle = BG;
+      cx.strokeStyle = l.color + '60'; cx.lineWidth = 1.5;
+      cx.beginPath(); cx.rect(lx, ly, lw, lh); cx.fill(); cx.stroke();
+      cx.shadowBlur = 0;
+
+      // Left accent
+      cx.fillStyle = l.color;
+      cx.fillRect(lx, ly, 3, lh);
+
+      // Tag
+      cx.fillStyle = l.color + '22';
+      cx.fillRect(lx + lw - 80, ly + 4, 70, 20);
+      cx.fillStyle = l.color;
+      cx.font = '9px IBM Plex Mono, monospace'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(l.tag, lx + lw - 45, ly + 14);
+
+      // Icon + label
+      cx.fillStyle = TEXT;
+      cx.font = '11px IBM Plex Sans, sans-serif'; cx.textAlign = 'left';
+      cx.fillText(l.icon + '  ' + l.label, lx + 12, ly + 14);
+    });
+
+    // Connector lines
+    layers.forEach((l, i) => {
+      if (i < layers.length - 1) {
+        const x = W * .5;
+        cx.beginPath(); cx.moveTo(x, l.y + 28); cx.lineTo(x, layers[i+1].y);
+        cx.strokeStyle = 'rgba(0,166,81,.15)'; cx.lineWidth = 1; cx.stroke();
+        // Arrow
+        cx.beginPath(); cx.moveTo(x-4, layers[i+1].y-4); cx.lineTo(x, layers[i+1].y); cx.lineTo(x+4, layers[i+1].y-4);
+        cx.strokeStyle = 'rgba(0,166,81,.4)'; cx.lineWidth = 1.5; cx.stroke();
+      }
+    });
+
+    // Move packets
+    tick++;
+    if (tick % 80 === 0) { pkts = []; spawnPkt(); }
+    pkts.forEach(pk => {
+      pk.t = Math.min(pk.t + pk.speed, 1);
+      const py = pk.fromY + (pk.toY - pk.fromY) * pk.t;
+      const px = W * .5;
+      cx.beginPath(); cx.arc(px, py, 4, 0, Math.PI*2);
+      cx.fillStyle = pk.color; cx.fill();
+      cx.beginPath(); cx.arc(px, py, 8, 0, Math.PI*2);
+      cx.fillStyle = pk.color + '33'; cx.fill();
+    });
+
+    // MPID label floating
+    const pulse = .5 + .5 * Math.sin(tick * .04);
+    cx.fillStyle = `rgba(0,166,81,${pulse * .6 + .3})`;
+    cx.font = 'bold 10px IBM Plex Mono, monospace'; cx.textAlign = 'right';
+    cx.fillText('MPID: 9f3a7c2b', W - 70, 130);
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function animSegment(cv) {
+  if (!cv) return;
+  const cx = cv.getContext('2d');
+  const W = 600, H = 340;
+  cv.width = W; cv.height = H;
+
+  // Show a merging graph: anonymous profile + known profile merging
+  const profileA = { x: W*.2, y: H*.3, label: 'Anonymous', sub: 'anon_id: ax93k', w: 110, h: 50, col: TEXTM };
+  const profileB = { x: W*.2, y: H*.65, label: 'Known User', sub: 'email: user@...', w: 110, h: 50, col: GL };
+  const merged   = { x: W*.72, y: H*.48, label: 'Segment Profile', sub: 'user_id: 2847f', w: 130, h: 60, col: G };
+
+  // Signal nodes flowing in
+  const signals = [
+    { label: 'email', x: W*.5, y: H*.18, col: G, active: 0 },
+    { label: 'phone', x: W*.5, y: H*.35, col: GL, active: 0 },
+    { label: 'anon_id', x: W*.5, y: H*.55, col: GOLD, active: 0 },
+    { label: 'postcode', x: W*.5, y: H*.72, col: BLUE, active: 0 },
+  ];
+
+  let tick = 0, mergeProgress = 0;
+  const pkts = [];
+  signals.forEach((s,i) => {
+    pkts.push({ fromX: W*.38, fromY: s.y, toX: merged.x - 65, toY: merged.y, t: i * .25, speed: .008, col: s.col });
+  });
+
+  function box(x,y,w,h,col,glow) {
+    cx.shadowColor = glow || col+'44'; cx.shadowBlur = 10;
+    cx.fillStyle = BG; cx.strokeStyle = col; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.rect(x-w/2,y-h/2,w,h); cx.fill(); cx.stroke();
+    cx.shadowBlur=0;
+    cx.fillStyle=col; cx.fillRect(x-w/2, y-h/2, 3, h);
+  }
+
+  function frame() {
+    cx.clearRect(0,0,W,H);
+    tick++;
+    mergeProgress = (.5 + .5*Math.sin(tick*.025));
+
+    // bg grid
+    cx.strokeStyle='rgba(0,166,81,.04)'; cx.lineWidth=1;
+    for(let x=0;x<W;x+=40){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H);cx.stroke();}
+    for(let y=0;y<H;y+=30){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke();}
+
+    // Source profiles
+    box(profileA.x, profileA.y, profileA.w, profileA.h, TEXTM);
+    cx.fillStyle=TEXT; cx.font='bold 10px IBM Plex Sans'; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillText(profileA.label, profileA.x, profileA.y-8);
+    cx.fillStyle=TEXTM; cx.font='9px IBM Plex Mono'; cx.fillText(profileA.sub, profileA.x, profileA.y+8);
+
+    box(profileB.x, profileB.y, profileB.w, profileB.h, GL);
+    cx.fillStyle=TEXT; cx.font='bold 10px IBM Plex Sans'; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillText(profileB.label, profileB.x, profileB.y-8);
+    cx.fillStyle=GL; cx.font='9px IBM Plex Mono'; cx.fillText(profileB.sub, profileB.x, profileB.y+8);
+
+    // Arrows to merged
+    [[profileA.x+55, profileA.y, merged.x-65, merged.y],[profileB.x+55, profileB.y, merged.x-65, merged.y]].forEach(([x1,y1,x2,y2]) => {
+      cx.beginPath(); cx.moveTo(x1,y1); cx.bezierCurveTo(x1+40,y1, x2-40,y2, x2,y2);
+      cx.strokeStyle=`rgba(0,166,81,${.3+.3*mergeProgress})`; cx.lineWidth=1.5; cx.stroke();
+    });
+
+    // Signal chips flowing
+    signals.forEach((s,i) => {
+      const bx = W*.38, by = s.y;
+      cx.fillStyle = s.col+'22'; cx.strokeStyle = s.col+'88'; cx.lineWidth=1;
+      cx.beginPath(); cx.rect(bx-25, by-10, 50, 20); cx.fill(); cx.stroke();
+      cx.fillStyle=s.col; cx.font='9px IBM Plex Mono'; cx.textAlign='center'; cx.textBaseline='middle';
+      cx.fillText(s.label, bx, by);
+    });
+
+    // Moving packets
+    pkts.forEach(pk => {
+      pk.t = (pk.t + pk.speed) % 1.4;
+      if (pk.t > 1) return;
+      const px = pk.fromX + (pk.toX-pk.fromX)*pk.t;
+      const py = pk.fromY + (pk.toY-pk.fromY)*pk.t;
+      cx.beginPath(); cx.arc(px,py,3.5,0,Math.PI*2); cx.fillStyle=pk.col; cx.fill();
+      cx.beginPath(); cx.arc(px,py,7,0,Math.PI*2); cx.fillStyle=pk.col+'33'; cx.fill();
+    });
+
+    // Merged profile (pulsing)
+    const ps = 1 + .04*Math.sin(tick*.05);
+    cx.save(); cx.translate(merged.x, merged.y); cx.scale(ps,ps);
+    box(0,0,merged.w,merged.h,G,'rgba(0,166,81,.5)');
+    cx.fillStyle='#fff'; cx.font='bold 10px IBM Plex Sans'; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillText(merged.label,0,-10);
+    cx.fillStyle=GL; cx.font='9px IBM Plex Mono'; cx.fillText(merged.sub,0,6);
+    cx.fillStyle=G+'aa'; cx.font='8px IBM Plex Mono'; cx.fillText('MERGE COMPLETE ✓',0,19);
+    cx.restore();
+
+    // Unify label
+    cx.fillStyle=`rgba(0,166,81,${.4+.3*Math.sin(tick*.04)})`;
+    cx.font='9px IBM Plex Mono'; cx.textAlign='center';
+    cx.fillText('Segment Unify Engine', W*.5, H*.88);
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function animAWS(cv) {
+  if (!cv) return;
+  const cx = cv.getContext('2d');
+  const W = 600, H = 340;
+  cv.width = W; cv.height = H;
+
+  const services = [
+    { id: 0, x: W*.1,  y: H*.25, label: 'Kinesis', sub: 'Data Streams', col: GOLD, w:90,h:42 },
+    { id: 1, x: W*.1,  y: H*.65, label: 'S3', sub: 'Landing Zone', col: GOLD, w:90,h:42 },
+    { id: 2, x: W*.35, y: H*.45, label: 'Glue', sub: 'ETL + Catalog', col: BLUE, w:90,h:42 },
+    { id: 3, x: W*.6,  y: H*.25, label: 'Entity', sub: 'Resolution', col: G, w:90,h:42 },
+    { id: 4, x: W*.6,  y: H*.65, label: 'SageMaker', sub: 'Feature Store', col: G, w:90,h:42 },
+    { id: 5, x: W*.87, y: H*.25, label: 'DynamoDB', sub: 'Profile API', col: GL, w:90,h:42 },
+    { id: 6, x: W*.87, y: H*.65, label: 'Redshift', sub: 'Analytics', col: GL, w:90,h:42 },
+    { id: 7, x: W*.35, y: H*.85, label: 'Macie', sub: 'CloudTrail', col: RED, w:90,h:28 },
+  ];
+
+  const edges = [[0,2],[1,2],[2,3],[2,4],[3,5],[4,6],[3,4],[5,6]];
+  const pkts = edges.map(([a,b]) => ({ from:a, to:b, t:Math.random(), speed:.006+Math.random()*.006, dir:1 }));
+  let tick=0;
+
+  function sBox(s) {
+    cx.shadowColor=s.col+'55'; cx.shadowBlur=12;
+    cx.fillStyle=BG; cx.strokeStyle=s.col+'99'; cx.lineWidth=1.5;
+    cx.beginPath(); cx.rect(s.x-s.w/2,s.y-s.h/2,s.w,s.h); cx.fill(); cx.stroke();
+    cx.shadowBlur=0;
+    cx.fillStyle=s.col; cx.fillRect(s.x-s.w/2,s.y-s.h/2,3,s.h);
+    cx.fillStyle=TEXT; cx.font='bold 10px IBM Plex Sans'; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillText(s.label,s.x,s.y-7);
+    cx.fillStyle=TEXTM; cx.font='9px IBM Plex Mono'; cx.fillText(s.sub,s.x,s.y+7);
+  }
+
+  function frame() {
+    cx.clearRect(0,0,W,H);
+    tick++;
+
+    cx.strokeStyle='rgba(200,168,75,.04)'; cx.lineWidth=1;
+    for(let x=0;x<W;x+=40){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H);cx.stroke();}
+    for(let y=0;y<H;y+=30){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke();}
+
+    // Edges
+    edges.forEach(([a,b]) => {
+      const sa=services[a], sb=services[b];
+      cx.beginPath(); cx.moveTo(sa.x,sa.y); cx.lineTo(sb.x,sb.y);
+      cx.strokeStyle='rgba(200,168,75,.12)'; cx.lineWidth=1; cx.stroke();
+    });
+
+    services.forEach(s => sBox(s));
+
+    // Packets
+    pkts.forEach(pk => {
+      pk.t += pk.speed*pk.dir;
+      if(pk.t>=1){pk.t=1;pk.dir=-1;}
+      if(pk.t<=0){pk.t=0;pk.dir=1;}
+      const sa=services[pk.from], sb=services[pk.to];
+      const px=sa.x+(sb.x-sa.x)*pk.t, py=sa.y+(sb.y-sa.y)*pk.t;
+      const col = pk.t > .5 ? G : GOLD;
+      cx.beginPath(); cx.arc(px,py,3.5,0,Math.PI*2); cx.fillStyle=col; cx.fill();
+      cx.beginPath(); cx.arc(px,py,7,0,Math.PI*2); cx.fillStyle=col+'33'; cx.fill();
+    });
+
+    // AWS label
+    cx.fillStyle=`rgba(200,168,75,${.3+.2*Math.sin(tick*.04)})`;
+    cx.font='8px IBM Plex Mono'; cx.textAlign='left';
+    cx.fillText('AWS Entity Resolution · Lake Formation · CloudTrail', 10, H-8);
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function animGCP(cv) {
+  if (!cv) return;
+  const cx = cv.getContext('2d');
+  const W = 600, H = 340;
+  cv.width = W; cv.height = H;
+
+  const services = [
+    { id:0, x:W*.1,  y:H*.2,  label:'Pub/Sub',  sub:'Event Stream', col:'#4285F4',w:90,h:42 },
+    { id:1, x:W*.1,  y:H*.6,  label:'Dataflow', sub:'ETL Pipeline', col:'#4285F4',w:90,h:42 },
+    { id:2, x:W*.37, y:H*.38, label:'BigQuery', sub:'ML + Matching', col:G,w:90,h:42 },
+    { id:3, x:W*.37, y:H*.72, label:'Cloud DLP', sub:'PII Scanner', col:RED,w:90,h:42 },
+    { id:4, x:W*.64, y:H*.25, label:'Vertex AI', sub:'Feature Store', col:G,w:90,h:42 },
+    { id:5, x:W*.64, y:H*.65, label:'Dataplex',  sub:'Governance', col:GOLD,w:90,h:42 },
+    { id:6, x:W*.9,  y:H*.45, label:'Ads Hub',  sub:'ADH + GA4', col:GL,w:90,h:42 },
+  ];
+
+  const edges = [[0,2],[1,2],[1,3],[2,4],[2,5],[4,6],[5,6],[3,5]];
+  const pkts = edges.map(([a,b]) => ({from:a,to:b,t:Math.random(),speed:.007+Math.random()*.006,dir:1}));
+  let tick=0;
+
+  // Identity graph nodes orbiting BigQuery
+  const bq = services[2];
+  const orbitNodes = ['email','GAID','phone','postcode','CRM_ID'].map((lbl,i) => ({
+    lbl, angle: (i/5)*Math.PI*2, r: 55
+  }));
+
+  function sBox(s) {
+    cx.shadowColor=s.col+'55'; cx.shadowBlur=12;
+    cx.fillStyle=BG; cx.strokeStyle=s.col+'99'; cx.lineWidth=1.5;
+    cx.beginPath(); cx.rect(s.x-s.w/2,s.y-s.h/2,s.w,s.h); cx.fill(); cx.stroke();
+    cx.shadowBlur=0;
+    cx.fillStyle=s.col; cx.fillRect(s.x-s.w/2,s.y-s.h/2,3,s.h);
+    cx.fillStyle=TEXT; cx.font='bold 10px IBM Plex Sans'; cx.textAlign='center'; cx.textBaseline='middle';
+    cx.fillText(s.label,s.x,s.y-7);
+    cx.fillStyle=TEXTM; cx.font='9px IBM Plex Mono'; cx.fillText(s.sub,s.x,s.y+7);
+  }
+
+  function frame() {
+    cx.clearRect(0,0,W,H);
+    tick++;
+
+    cx.strokeStyle='rgba(0,166,81,.04)'; cx.lineWidth=1;
+    for(let x=0;x<W;x+=40){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H);cx.stroke();}
+    for(let y=0;y<H;y+=30){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke();}
+
+    edges.forEach(([a,b]) => {
+      const sa=services[a], sb=services[b];
+      cx.beginPath(); cx.moveTo(sa.x,sa.y); cx.lineTo(sb.x,sb.y);
+      cx.strokeStyle='rgba(0,166,81,.12)'; cx.lineWidth=1; cx.stroke();
+    });
+
+    // Orbiting identity nodes around BigQuery
+    orbitNodes.forEach((n,i) => {
+      n.angle += .012;
+      const ox = bq.x + Math.cos(n.angle) * n.r;
+      const oy = bq.y + Math.sin(n.angle) * n.r;
+      cx.beginPath(); cx.moveTo(bq.x,bq.y); cx.lineTo(ox,oy);
+      cx.strokeStyle='rgba(0,166,81,.12)'; cx.lineWidth=.8; cx.stroke();
+      cx.beginPath(); cx.arc(ox,oy,14,0,Math.PI*2);
+      cx.fillStyle=BG; cx.strokeStyle=G+'88'; cx.lineWidth=1; cx.fill(); cx.stroke();
+      cx.fillStyle=G; cx.font='7.5px IBM Plex Mono'; cx.textAlign='center'; cx.textBaseline='middle';
+      cx.fillText(n.lbl,ox,oy);
+    });
+
+    services.forEach(s => sBox(s));
+
+    pkts.forEach(pk => {
+      pk.t += pk.speed*pk.dir;
+      if(pk.t>=1){pk.t=1;pk.dir=-1;}
+      if(pk.t<=0){pk.t=0;pk.dir=1;}
+      const sa=services[pk.from],sb=services[pk.to];
+      const px=sa.x+(sb.x-sa.x)*pk.t, py=sa.y+(sb.y-sa.y)*pk.t;
+      const col = pk.t>.5 ? G : '#4285F4';
+      cx.beginPath(); cx.arc(px,py,3.5,0,Math.PI*2); cx.fillStyle=col; cx.fill();
+      cx.beginPath(); cx.arc(px,py,7,0,Math.PI*2); cx.fillStyle=col+'33'; cx.fill();
+    });
+
+    cx.fillStyle=`rgba(0,166,81,${.3+.2*Math.sin(tick*.04)})`;
+    cx.font='8px IBM Plex Mono'; cx.textAlign='left';
+    cx.fillText('GCP · BigQuery ML · Vertex AI Feature Store · Dataplex Governance', 10, H-8);
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+// ── SCROLL REVEAL ──
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: .1 });
+document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+// ── SIGNAL BAR ANIMS ──
+const sbObs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if(e.isIntersecting) {
+      e.target.style.width = e.target.dataset.w;
+      sbObs.unobserve(e.target);
+    }
+  });
+}, { threshold: .5 });
+document.querySelectorAll('.sig-fill[data-w], .risk-fill[data-w]').forEach(el => {
+  el.style.width = '0%';
+  sbObs.observe(el);
+});
+
+// ── COUNTER ANIMATION ──
+setTimeout(() => {
   document.querySelectorAll('[data-target]').forEach(el => {
     const target = parseInt(el.dataset.target);
-    let current = 0;
-    const step = target / 40;
+    let cur = 0; const step = target / 40;
     const t = setInterval(() => {
-      current = Math.min(current+step, target);
-      el.textContent = Math.floor(current);
-      if(current>=target) clearInterval(t);
-    }, 30);
+      cur = Math.min(cur + step, target);
+      el.textContent = Math.floor(cur);
+      if(cur >= target) clearInterval(t);
+    }, 28);
   });
-}
-setTimeout(animateCounters, 1200);
-
-// STRENGTH BARS (animate when visible)
-const strengthBars = document.querySelectorAll('.signal-strength-fill[data-width]');
-const strengthObs = new IntersectionObserver((entries) => {
-  entries.forEach(e => {
-    if(e.isIntersecting) {
-      e.target.style.width = e.target.dataset.width;
-      strengthObs.unobserve(e.target);
-    }
-  });
-}, { threshold: 0.5 });
-strengthBars.forEach(b => strengthObs.observe(b));
-
-// RISK BARS
-const riskFills = document.querySelectorAll('.risk-fill[data-width]');
-const riskObs = new IntersectionObserver((entries) => {
-  entries.forEach(e => {
-    if(e.isIntersecting) {
-      e.target.style.width = e.target.dataset.width;
-      riskObs.unobserve(e.target);
-    }
-  });
-}, { threshold: 0.5 });
-riskFills.forEach(b => riskObs.observe(b));
+}, 1000);
 </script>
 </body>
 </html>
